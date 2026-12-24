@@ -604,7 +604,7 @@ export function TrackerApp({
           />
           <button
             type="submit"
-            className="rounded-xl bg-sky-400 px-5 py-3 font-semibold text-slate-950 hover:bg-sky-300"
+            className="shrink-0 whitespace-nowrap rounded-xl bg-sky-400 px-5 py-3 font-semibold text-slate-950 hover:bg-sky-300"
           >
             Look up
           </button>

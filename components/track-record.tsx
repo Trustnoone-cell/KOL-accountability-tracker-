@@ -120,6 +120,9 @@ export function CompareTrackRecord({ left, right }: { left: LookupResult; right:
   return (
     <section className="rounded-2xl border border-slate-800 bg-[#0d121b] p-5">
       <h3 className="text-lg font-semibold text-white">Track Record Breakdown, side by side</h3>
+      <p className="mt-1 text-sm text-slate-400">
+        These figures use every live coin returned for each trader, not only the 15-coin graph set.
+      </p>
       <p className="mt-2 text-sm leading-6 text-slate-300">{compareHeadline(left, right)}</p>
       <div className="mt-4 hidden text-xs uppercase tracking-wide text-slate-500 sm:grid sm:grid-cols-[1.2fr_1fr_1fr]">
         <div>Metric</div>

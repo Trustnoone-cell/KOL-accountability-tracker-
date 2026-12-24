@@ -27,7 +27,12 @@ const DAY_MS = 24 * HOUR_MS;
 
 export function cleanBio(bio: string | null): string | null {
   if (!bio) return null;
-  const cleaned = bio.replace(/\\n/g, " ").replace(/\s+/g, " ").trim();
+  const cleaned = bio
+    .replace(/\\n/g, " ")
+    .replace(/\\r/g, " ")
+    .replace(/\\/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   return cleaned || null;
 }
 
