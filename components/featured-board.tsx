@@ -84,7 +84,7 @@ export function FeaturedBoard({
           const state = cards[entry.username] ?? { status: "loading" };
           const record = state.status === "ready" ? computeTrackRecord(state.result) : null;
           return (
-            <article key={entry.username} className="flex flex-col rounded-2xl border border-slate-800 bg-[#0d121b] p-4">
+            <article key={entry.username} className="flex h-full flex-col rounded-2xl border border-slate-800 bg-[#0d121b] p-4">
               <h3 className="text-xl font-semibold text-white">{entry.username}</h3>
               <p className="mt-2 text-sm leading-6 text-slate-400">{entry.description}</p>
               <div className="mt-4 min-h-[5.5rem] text-sm text-slate-300">
@@ -102,7 +102,7 @@ export function FeaturedBoard({
                   </ul>
                 ) : null}
               </div>
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-auto flex flex-wrap gap-2 pt-4">
                 <button
                   type="button"
                   onClick={() => onInspect(entry.username)}

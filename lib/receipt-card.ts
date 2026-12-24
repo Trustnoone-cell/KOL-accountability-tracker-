@@ -23,6 +23,15 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number,
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = "";
+
+  const ellipsize = (value: string) => {
+    let next = value.replace(/[.,;:]?$/, "");
+    while (next && ctx.measureText(`${next}…`).width > maxWidth) {
+      next = next.slice(0, -1).trimEnd();
+    }
+    return `${next}…`;
+  };
+
   for (const word of words) {
     const next = current ? `${current} ${word}` : word;
     if (ctx.measureText(next).width <= maxWidth) {
@@ -31,12 +40,14 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number,
     }
     if (current) lines.push(current);
     current = word;
-    if (lines.length === maxLines - 1) break;
+    if (lines.length === maxLines) {
+      lines[maxLines - 1] = ellipsize(lines[maxLines - 1] ?? "");
+      return lines;
+    }
   }
-  if (current && lines.length < maxLines) lines.push(current);
-  if (lines.length === maxLines && words.join(" ") !== lines.join(" ")) {
-    const last = lines[maxLines - 1] ?? "";
-    lines[maxLines - 1] = `${last.replace(/[.,;:]?$/, "")}…`;
+  if (current) {
+    if (lines.length < maxLines) lines.push(current);
+    else lines[maxLines - 1] = ellipsize(`${lines[maxLines - 1] ?? ""} ${current}`.trim());
   }
   return lines;
 }
@@ -144,12 +155,14 @@ export function drawSingleReceipt(canvas: HTMLCanvasElement, result: LookupResul
   ctx.font = "700 16px ui-sans-serif, system-ui, sans-serif";
   ctx.fillText("LIVE TAKEAWAYS", 48, 348);
   ctx.fillStyle = TEXT;
-  ctx.font = "500 18px ui-sans-serif, system-ui, sans-serif";
-  record.takeaways.slice(0, 3).forEach((item, index) => {
-    const lines = wrapText(ctx, item, 1100, 2);
+  ctx.font = "500 17px ui-sans-serif, system-ui, sans-serif";
+  let takeawayY = 378;
+  record.takeaways.slice(0, 3).forEach((item) => {
+    const lines = wrapText(ctx, item, 1100, 3);
     lines.forEach((line, lineIndex) => {
-      ctx.fillText(`${lineIndex === 0 ? "• " : "  "}${line}`, 48, 382 + index * 72 + lineIndex * 24);
+      ctx.fillText(`${lineIndex === 0 ? "• " : "  "}${line}`, 48, takeawayY + lineIndex * 22);
     });
+    takeawayY += lines.length * 22 + 16;
   });
 
   ctx.fillStyle = GREEN;
@@ -218,21 +231,21 @@ export function drawCompareReceipt(
   ctx.font = "700 16px ui-sans-serif, system-ui, sans-serif";
   ctx.fillText("LIVE TAKEAWAYS", 48, 412);
 
-  const leftTake = a.takeaways[0] ?? "No takeaway available.";
-  const rightTake = b.takeaways[0] ?? "No takeaway available.";
   ctx.fillStyle = TEXT;
   ctx.font = "500 16px ui-sans-serif, system-ui, sans-serif";
-  wrapText(ctx, `${traderLabel(left)}: ${leftTake}`, 1100, 2).forEach((line, index) => {
-    ctx.fillText(line, 48, 444 + index * 22);
-  });
-  wrapText(ctx, `${traderLabel(right)}: ${rightTake}`, 1100, 2).forEach((line, index) => {
-    ctx.fillText(line, 48, 500 + index * 22);
-  });
-  const extra = a.takeaways[1] ?? b.takeaways[1];
-  if (extra) {
-    wrapText(ctx, extra, 1100, 2).forEach((line, index) => {
-      ctx.fillText(line, 48, 556 + index * 22);
+  const compareTakeaways = [
+    `${traderLabel(left)}: ${a.takeaways[0] ?? "No takeaway available."}`,
+    `${traderLabel(right)}: ${b.takeaways[0] ?? "No takeaway available."}`,
+    a.takeaways[1] ? `${traderLabel(left)}: ${a.takeaways[1]}` : null,
+  ].filter((item): item is string => Boolean(item));
+  let compareY = 444;
+  for (const item of compareTakeaways) {
+    const lines = wrapText(ctx, item, 1100, 3);
+    lines.forEach((line, index) => {
+      ctx.fillText(line, 48, compareY + index * 22);
     });
+    compareY += lines.length * 22 + 14;
+    if (compareY > 610) break;
   }
 
   drawFooter(ctx);
