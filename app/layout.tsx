@@ -12,10 +12,29 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const title = "KOL Accountability Tracker";
+const description =
+  "Live pump.fun trader receipts, token outcomes, side-by-side comparisons, and downloadable receipt cards from public DexScreener data.";
+
 export const metadata: Metadata = {
-  title: "KOL Accountability Tracker",
-  description:
-    "Live pump.fun trader receipts, token outcomes, and interactive coin graphs from public Solana, Kabal, and DexScreener data.",
+  metadataBase: new URL("https://kol-accountability-tracker.netlify.app"),
+  title,
+  description,
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: title,
+    title,
+    description,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title,
+    description,
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

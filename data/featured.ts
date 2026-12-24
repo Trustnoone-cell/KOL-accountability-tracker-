@@ -13,6 +13,47 @@ export const FEATURED = {
   },
 } as const;
 
+export type FeaturedBoardEntry = {
+  username: string;
+  description: string;
+};
+
+/** Handles verified live against pump.fun and the app lookup pipeline on 24 Dec 2026. */
+export const FEATURED_BOARD: FeaturedBoardEntry[] = [
+  {
+    username: "buddhaaaaa",
+    description: "pump.fun trader linked to X @mofo_chad. Included as a high-volume comparison baseline.",
+  },
+  {
+    username: "mickeymantled",
+    description: "Solana meme-coin trader linked to X @mickeymantled. Included as a contrast lookup.",
+  },
+  {
+    username: "cupsey",
+    description: "pump.fun trader linked to X @Cupseyy.",
+  },
+  {
+    username: "slingoor",
+    description: "pump.fun trader linked to X @slingoorio.",
+  },
+  {
+    username: "trunoest",
+    description: "pump.fun trader linked to X @trunoest.",
+  },
+  {
+    username: "megga",
+    description: "pump.fun trader linked to X @Megga.",
+  },
+  {
+    username: "cooker",
+    description: "pump.fun trader linked to X @CookerFlips.",
+  },
+  {
+    username: "traderpow",
+    description: "pump.fun trader linked to X @traderpow.",
+  },
+];
+
 export const FEATURED_OVERVIEWS: Record<string, string> = {
   buddhaaaaa:
     "High-volume pump.fun trader and competition leaderboard regular whose tracked coin activity shows rapid turnover across many short-lived tokens, with most tracked coins collapsing below $3K market cap or losing liquidity quickly.",
