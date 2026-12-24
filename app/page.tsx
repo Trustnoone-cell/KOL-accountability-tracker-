@@ -1,40 +1,53 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { TrackerApp } from "@/components/tracker-app";
-import { FEATURED } from "@/data/featured";
-import { lookupTrader } from "@/lib/lookup";
-import type { CompareResult } from "@/lib/types";
+import { parseShareSearch } from "@/lib/share";
 
-async function loadCompare(): Promise<{ compare: CompareResult | null; error: string | null }> {
-  try {
-    const [left, right] = await Promise.all([
-      lookupTrader(FEATURED.buddhaaaaa.username),
-      lookupTrader(FEATURED.mickeymantled.username),
-    ]);
+type HomeProps = {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+};
+
+export async function generateMetadata({ searchParams }: HomeProps): Promise<Metadata> {
+  const view = parseShareSearch(await searchParams);
+  if (view.kind === "trader") {
+    const title = `${view.query} track record · KOL Accountability Tracker`;
+    const description = `Live pump.fun track record for ${view.query}: coin outcomes, survival vs. collapse counts, and a downloadable receipt card.`;
+    const path = `/?trader=${encodeURIComponent(view.query)}`;
     return {
-      compare: { fetchedAt: new Date().toISOString(), left, right },
-      error: null,
-    };
-  } catch (error) {
-    return {
-      compare: null,
-      error: error instanceof Error ? error.message : "Compare lookup failed.",
+      title,
+      description,
+      alternates: { canonical: path },
+      openGraph: { title, description, url: path },
+      twitter: { card: "summary_large_image", title, description },
     };
   }
-}
-
-async function CompareHome() {
-  const { compare, error } = await loadCompare();
-  return <TrackerApp initialCompare={compare} initialError={error} />;
+  if (view.kind === "compare" || view.kind === "compare-pick") {
+    const pair = view.kind === "compare" ? `${view.left} vs ${view.right}` : view.left;
+    const title = `${pair} · KOL Accountability Tracker`;
+    const description = `Live side-by-side pump.fun track records for ${pair}.`;
+    const path =
+      view.kind === "compare"
+        ? `/?compare=${encodeURIComponent(view.left)},${encodeURIComponent(view.right)}`
+        : `/?compare=${encodeURIComponent(view.left)}`;
+    return {
+      title,
+      description,
+      alternates: { canonical: path },
+      openGraph: { title, description, url: path },
+      twitter: { card: "summary_large_image", title, description },
+    };
+  }
+  return {};
 }
 
 export default function Home() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-7xl px-4 py-16 text-slate-300">Fetching live public data…</div>
+        <div className="mx-auto max-w-7xl px-4 py-16 text-slate-300">Loading the tracker…</div>
       }
     >
-      <CompareHome />
+      <TrackerApp />
     </Suspense>
   );
 }

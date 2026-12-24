@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CoinGraph } from "@/components/coin-graph";
 import {
   EntryDropChart,
@@ -9,15 +10,23 @@ import {
   StackBar,
   StatusLegend,
 } from "@/components/charts";
+import { FeaturedBoard } from "@/components/featured-board";
+import { ShareActions } from "@/components/share-actions";
 import { CompareTrackRecord, TrackRecordBreakdown } from "@/components/track-record";
 import { TraderOverview } from "@/components/trader-overview";
 import { FEATURED } from "@/data/featured";
 import { formatCount, formatUtc, shortAddr, usd } from "@/lib/format";
+import {
+  absoluteShareUrl,
+  comparePickPath,
+  compareSharePath,
+  parseShareSearchParams,
+  traderSharePath,
+} from "@/lib/share";
 import { STATUS_COLOR, STATUS_LABEL, STATUS_RULES, countByStatus, graphCoins } from "@/lib/status";
 import { truncateBio } from "@/lib/track-record";
 import type { CoinRecord, CoinStatus, CompareResult, LookupResult } from "@/lib/types";
 
-type View = "compare" | "buddhaaaaa" | "mickeymantled" | "live";
 type SortKey = "date" | "mc" | "liq";
 
 function StatusPill({ status }: { status: CoinStatus }) {
@@ -506,59 +515,106 @@ function CompareCard({ result }: { result: LookupResult }) {
   );
 }
 
-export function TrackerApp({
-  initialCompare,
-  initialError,
-}: {
-  initialCompare: CompareResult | null;
-  initialError: string | null;
-}) {
-  const [view, setView] = useState<View>("compare");
+function currentOrigin(): string {
+  if (typeof window === "undefined") return "https://kol-accountability-tracker.netlify.app";
+  return window.location.origin;
+}
+
+export function TrackerApp() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const view = parseShareSearchParams(searchParams);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(initialError);
-  const [compare, setCompare] = useState<CompareResult | null>(initialCompare);
+  const [error, setError] = useState<string | null>(null);
+  const [compare, setCompare] = useState<CompareResult | null>(null);
   const [live, setLive] = useState<LookupResult | null>(null);
 
-  async function loadCompare() {
-    setLoading(true);
+  function goHome() {
     setError(null);
-    try {
-      const response = await fetch("/api/compare", { cache: "no-store" });
-      const data = (await response.json()) as CompareResult & { error?: string };
-      if (!response.ok) throw new Error(data.error ?? "Compare lookup failed.");
-      setCompare(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Compare lookup failed.");
-    } finally {
-      setLoading(false);
-    }
+    setQuery("");
+    router.push("/");
   }
 
-  async function loadLookup(nextQuery: string, nextView: View) {
-    setLoading(true);
+  function inspect(handle: string) {
     setError(null);
-    try {
-      const response = await fetch(`/api/lookup?q=${encodeURIComponent(nextQuery)}`, { cache: "no-store" });
-      const data = (await response.json()) as LookupResult & { error?: string };
-      if (!response.ok) throw new Error(data.error ?? "Lookup failed.");
-      setLive(data);
-      setView(nextView);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Lookup failed.");
-    } finally {
-      setLoading(false);
-    }
+    setQuery(handle);
+    router.push(traderSharePath(handle));
   }
 
-  const activeTrader =
-    view === "buddhaaaaa"
-      ? compare?.left ?? (live?.profile.username === "buddhaaaaa" ? live : null)
-      : view === "mickeymantled"
-        ? compare?.right ?? (live?.profile.username === "mickeymantled" ? live : null)
-        : view === "live"
-          ? live
-          : null;
+  function startCompare(handle: string) {
+    setError(null);
+    if (view.kind === "compare-pick" && view.left.toLowerCase() !== handle.toLowerCase()) {
+      router.push(compareSharePath(view.left, handle));
+      return;
+    }
+    if (view.kind === "trader" && view.query.toLowerCase() !== handle.toLowerCase()) {
+      router.push(compareSharePath(view.query, handle));
+      return;
+    }
+    if (view.kind === "compare") {
+      router.push(compareSharePath(handle, view.left.toLowerCase() === handle.toLowerCase() ? view.right : view.left));
+      return;
+    }
+    router.push(comparePickPath(handle));
+  }
+
+  const traderQuery = view.kind === "trader" ? view.query : "";
+  const compareLeft = view.kind === "compare" ? view.left : "";
+  const compareRight = view.kind === "compare" ? view.right : "";
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      if (!traderQuery && !compareLeft) {
+        setLoading(false);
+        setError(null);
+        setLive(null);
+        setCompare(null);
+        return;
+      }
+
+      setLoading(true);
+      setError(null);
+      setLive(null);
+      setCompare(null);
+      try {
+        if (traderQuery) {
+          const response = await fetch(`/api/lookup?q=${encodeURIComponent(traderQuery)}`, { cache: "no-store" });
+          const data = (await response.json()) as LookupResult & { error?: string };
+          if (!response.ok) throw new Error(data.error ?? "Lookup failed.");
+          if (!cancelled) setLive(data);
+        } else {
+          const response = await fetch(
+            `/api/compare?left=${encodeURIComponent(compareLeft)}&right=${encodeURIComponent(compareRight)}`,
+            { cache: "no-store" },
+          );
+          const data = (await response.json()) as CompareResult & { error?: string };
+          if (!response.ok) throw new Error(data.error ?? "Compare lookup failed.");
+          if (!cancelled) setCompare(data);
+        }
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Lookup failed.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [traderQuery, compareLeft, compareRight]);
+
+  const activeTrader = view.kind === "trader" ? live : null;
+  const compareReady = view.kind === "compare" ? compare : null;
+  const shareUrl =
+    view.kind === "trader"
+      ? absoluteShareUrl(traderSharePath(view.query), currentOrigin())
+      : view.kind === "compare"
+        ? absoluteShareUrl(compareSharePath(view.left, view.right), currentOrigin())
+        : absoluteShareUrl("/", currentOrigin());
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 md:px-8">
@@ -567,8 +623,8 @@ export function TrackerApp({
         <h1 className="text-4xl font-semibold tracking-tight text-white md:text-5xl">KOL Accountability Tracker</h1>
         <p className="max-w-3xl text-base text-slate-400">
           Paste a pump.fun username or Solana wallet to pull a live profile, token outcomes, and an interactive coin
-          graph. Featured comparison opens on buddhaaaaa vs mickeymantled. Figures come from public sources and are
-          not buy or sell advice.
+          graph. Featured traders are listed below so a first visit does not require a handle. Figures come from public
+          sources and are not buy or sell advice.
         </p>
       </header>
 
@@ -577,23 +633,16 @@ export function TrackerApp({
           className="flex flex-col gap-3 md:flex-row"
           onSubmit={(event) => {
             event.preventDefault();
-            const next = query.trim();
+            const next = query.trim().replace(/^@/, "");
             if (!next) {
               setError("Enter a pump.fun username or Solana wallet address.");
               return;
             }
-            const lowered = next.replace(/^@/, "").toLowerCase();
-            if (lowered === "buddhaaaaa" || lowered === "mofo_chad") {
-              if (compare) setView("buddhaaaaa");
-              else void loadLookup(FEATURED.buddhaaaaa.username, "buddhaaaaa");
+            if (view.kind === "compare-pick") {
+              router.push(compareSharePath(view.left, next));
               return;
             }
-            if (lowered === "mickeymantled") {
-              if (compare) setView("mickeymantled");
-              else void loadLookup(FEATURED.mickeymantled.username, "mickeymantled");
-              return;
-            }
-            void loadLookup(next, "live");
+            inspect(next);
           }}
         >
           <input
@@ -610,40 +659,52 @@ export function TrackerApp({
           </button>
         </form>
         <div className="mt-4 flex flex-wrap gap-2">
-          {(
-            [
-              ["compare", "Compare Both"],
-              ["buddhaaaaa", "buddhaaaaa"],
-              ["mickeymantled", "mickeymantled"],
-            ] as const
-          ).map(([key, label]) => (
+          <button
+            type="button"
+            onClick={goHome}
+            className={`rounded-full border px-4 py-1.5 text-sm ${
+              view.kind === "home" || view.kind === "compare-pick"
+                ? "border-sky-400 bg-sky-400/10 text-sky-200"
+                : "border-slate-700 text-slate-300"
+            }`}
+          >
+            Featured KOLs
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push(compareSharePath(FEATURED.buddhaaaaa.username, FEATURED.mickeymantled.username))}
+            className={`rounded-full border px-4 py-1.5 text-sm ${
+              view.kind === "compare" &&
+              view.left.toLowerCase() === FEATURED.buddhaaaaa.username &&
+              view.right.toLowerCase() === FEATURED.mickeymantled.username
+                ? "border-sky-400 bg-sky-400/10 text-sky-200"
+                : "border-slate-700 text-slate-300"
+            }`}
+          >
+            Compare Both
+          </button>
+          {(["buddhaaaaa", "mickeymantled"] as const).map((handle) => (
             <button
-              key={key}
+              key={handle}
               type="button"
-              onClick={() => {
-                setQuery(key === "compare" ? "" : key);
-                setError(null);
-                if (key === "compare") {
-                  setView("compare");
-                  if (!compare) void loadCompare();
-                  return;
-                }
-                if (compare) {
-                  setView(key);
-                  return;
-                }
-                void loadLookup(key, key);
-              }}
+              onClick={() => inspect(handle)}
               className={`rounded-full border px-4 py-1.5 text-sm ${
-                view === key ? "border-sky-400 bg-sky-400/10 text-sky-200" : "border-slate-700 text-slate-300"
+                view.kind === "trader" && view.query.toLowerCase() === handle
+                  ? "border-sky-400 bg-sky-400/10 text-sky-200"
+                  : "border-slate-700 text-slate-300"
               }`}
             >
-              {label}
+              {handle}
             </button>
           ))}
-          {live && view === "live" ? (
+          {view.kind === "trader" ? (
             <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-4 py-1.5 text-sm text-emerald-200">
-              Live: {live.profile.username ?? shortAddr(live.profile.wallet)}
+              Live: {view.query}
+            </span>
+          ) : null}
+          {view.kind === "compare" ? (
+            <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-4 py-1.5 text-sm text-emerald-200">
+              Compare: {view.left} vs {view.right}
             </span>
           ) : null}
         </div>
@@ -651,6 +712,14 @@ export function TrackerApp({
           <StatusLegend />
         </div>
       </section>
+
+      {view.kind === "home" || view.kind === "compare-pick" ? (
+        <FeaturedBoard
+          comparePick={view.kind === "compare-pick" ? view.left : null}
+          onInspect={inspect}
+          onCompare={startCompare}
+        />
+      ) : null}
 
       {loading ? (
         <div className="rounded-2xl border border-slate-800 bg-[#0d121b] p-8 text-slate-300">
@@ -660,50 +729,59 @@ export function TrackerApp({
       {error ? (
         <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-amber-100">
           <p>{error}</p>
-          {view === "compare" && !compare ? (
-            <button
-              type="button"
-              onClick={() => void loadCompare()}
-              className="mt-3 rounded-lg border border-amber-300/40 px-3 py-1 text-sm"
-            >
-              Retry compare
-            </button>
-          ) : null}
         </div>
       ) : null}
 
-      {!loading && view === "compare" && compare ? (
+      {!loading && view.kind === "compare" && compareReady ? (
         <section className="space-y-6">
-          <div>
-            <h2 className="text-2xl font-semibold text-white">Compare Both</h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Live lookup fetched {formatUtc(compare.fetchedAt)}. buddhaaaaa is Kabal-indexed. mickeymantled is not, so
-              his coin list comes from current wallet holdings that have a DexScreener pair.
-            </p>
+          <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <div>
+              <h2 className="text-2xl font-semibold text-white">
+                {(compareReady.left.profile.username ?? compareReady.left.profile.query) +
+                  " vs " +
+                  (compareReady.right.profile.username ?? compareReady.right.profile.query)}
+              </h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Live lookup fetched {formatUtc(compareReady.fetchedAt)}. Each side uses Kabal when that handle is
+                indexed, otherwise current wallet holdings that have a DexScreener pair.
+              </p>
+            </div>
+            <ShareActions
+              mode="compare"
+              left={compareReady.left}
+              right={compareReady.right}
+              shareUrl={shareUrl}
+            />
           </div>
           <div className="grid gap-6 lg:grid-cols-2">
-            <CompareCard result={compare.left} />
-            <CompareCard result={compare.right} />
+            <CompareCard result={compareReady.left} />
+            <CompareCard result={compareReady.right} />
           </div>
-          <CompareTrackRecord left={compare.left} right={compare.right} />
+          <CompareTrackRecord left={compareReady.left} right={compareReady.right} />
           <div className="rounded-2xl border border-slate-800 bg-[#0d121b] p-5">
             <h3 className="text-lg font-semibold text-white">Outcome breakdown, side by side</h3>
             <div className="mt-4 space-y-5">
-              <StackBar coins={graphCoins(compare.left.coins, compare.left.graphMints)} title="buddhaaaaa graph set" />
               <StackBar
-                coins={graphCoins(compare.right.coins, compare.right.graphMints)}
-                title="mickeymantled graph set"
+                coins={graphCoins(compareReady.left.coins, compareReady.left.graphMints)}
+                title={`${compareReady.left.profile.username ?? compareReady.left.profile.query} graph set`}
+              />
+              <StackBar
+                coins={graphCoins(compareReady.right.coins, compareReady.right.graphMints)}
+                title={`${compareReady.right.profile.username ?? compareReady.right.profile.query} graph set`}
               />
             </div>
           </div>
         </section>
       ) : null}
 
-      {!loading && activeTrader ? (
-        <TraderPanel
-          key={`${activeTrader.profile.wallet}-${activeTrader.fetchedAt}`}
-          result={activeTrader}
-        />
+      {!loading && view.kind === "trader" && activeTrader ? (
+        <div className="space-y-6">
+          <ShareActions mode="single" result={activeTrader} shareUrl={shareUrl} />
+          <TraderPanel
+            key={`${activeTrader.profile.wallet}-${activeTrader.fetchedAt}`}
+            result={activeTrader}
+          />
+        </div>
       ) : null}
 
       <footer className="border-t border-slate-800 pt-6 text-xs text-slate-500">

@@ -1,35 +1,50 @@
 # KOL Accountability Tracker
 
-**Live demo:** [https://kol-accountability-tracker.netlify.app](https://kol-accountability-tracker.netlify.app)
+**Live app:** [https://kol-accountability-tracker.netlify.app](https://kol-accountability-tracker.netlify.app)
 
-Open-source web app that maps a pump.fun trader to public coin outcomes and an interactive coin graph. Paste any pump.fun username or Solana wallet address to load a live profile. The home view opens on a side-by-side comparison of `buddhaaaaa` and `mickeymantled`.
+Open-source web app that maps a pump.fun trader to public coin outcomes. Paste any pump.fun username or Solana wallet to load a live profile, or start from the Featured KOLs board on the home view.
 
 This is a market-record tool. It reports public figures. It does not invent scores, accuse anyone of a crime, or give buy or sell advice.
 
-## What it shows
+## Core features
 
-- Live trader profile: pump.fun username, wallet, linked X handle, followers, bio
-- Brief trader overview on every lookup, including a generated two-sentence summary for searched handles
-- Track Record Breakdown with survival vs. collapse counts, coin-lifespan figures, and plain-English takeaways
-- Token outcomes with factual status buckets: `Active`, `Down / Low Liq`, `Collapsed`, `Unpriced`
-- Interactive node-link coin graph with a click-through inspector
-- Outcome charts and, when Kabal lists them, entry vs current market cap
-- Filterable, sortable coin table
-- Curated X call receipts for the two featured traders
+- **Featured KOL board** on the home view, with Inspect and Compare actions and live-loaded coin counts
+- **Live track-record breakdowns**: survival vs. collapse counts, lifespan figures, median vs. top market cap, and plain-English takeaways
+- **Side-by-side comparison** of any two handles or wallets
+- **Shareable URLs** that reopen the same single-trader or compare view
+- **Downloadable X receipt cards** (1200×675 PNG) generated in the browser, plus Copy Share Link
+- Interactive coin graph, outcome charts, and a filterable coin table
+- Token outcomes in factual status buckets: `Active`, `Down / Low Liq`, `Collapsed`, `Unpriced`
 
-## How data is sourced
+### Shareable views
+
+| View | URL |
+| --- | --- |
+| Home / Featured KOLs | `https://kol-accountability-tracker.netlify.app/` |
+| Single trader | `https://kol-accountability-tracker.netlify.app/?trader=cupsey` |
+| Compare | `https://kol-accountability-tracker.netlify.app/?compare=buddhaaaaa,mickeymantled` |
+
+`?q=` is accepted as an alias for `?trader=`.
+
+## How the live data pipeline works
 
 All live lookups run on the server so the browser never has to call third-party APIs directly.
+
+1. Resolve the query through the public pump.fun user endpoint, with the public profile page as a fallback.
+2. If Kabal has a trader page for that handle, parse the public buy list.
+3. Otherwise read current SPL / Token-2022 balances from public Solana RPC. A balance does not prove a buy.
+4. Price mapped mints on DexScreener and classify each coin with the status rules below.
+5. Optionally attach RugCheck summaries for the graph set.
 
 | Source | What it provides | Notes |
 | --- | --- | --- |
 | [pump.fun frontend API](https://frontend-api-v3.pump.fun/users/) | Username or wallet → profile, followers, linked X handle | Public, no API key. Unofficial and can change. |
-| [Kabal trader pages](https://www.kabal.markets/traders) | Buy list, entry MC, MC now, SOL in, hold/sold | Used when the handle is indexed. `mickeymantled` currently returns 404. |
-| Solana public RPC `getTokenAccountsByOwner` | SPL and Token-2022 balances | A balance does not prove a buy. Dust and airdrops can appear. |
+| [Kabal trader pages](https://www.kabal.markets/traders) | Buy list, entry MC, MC now, SOL in, hold/sold | Used when the handle is indexed. |
+| Solana public RPC `getTokenAccountsByOwner` | SPL and Token-2022 balances | Dust and airdrops can appear. |
 | [DexScreener](https://api.dexscreener.com/tokens/v1/solana/) | USD market cap, liquidity, 24h volume/change, pair URL | Unpriced pairs stay `Unpriced`. |
 | [RugCheck summary](https://api.rugcheck.xyz/) | Score and listed risk names for graph coins | Optional. Timeouts leave the field empty. |
 
-X receipts for the featured traders are a curated capture from 23 Dec 2026. Live X timeline fetch is not included because it needs an X API key.
+X receipts for `buddhaaaaa` and `mickeymantled` are a curated capture from 23 Dec 2026. Live X timeline fetch is not included because it needs an X API key.
 
 ### Status rules
 
@@ -53,7 +68,7 @@ Useful checks:
 
 ```bash
 npm run lint
-npx tsc --noEmit
+npm run typecheck
 npm run build
 ```
 
@@ -61,18 +76,14 @@ Live API examples:
 
 ```bash
 curl "http://localhost:3000/api/lookup?q=buddhaaaaa"
-curl "http://localhost:3000/api/lookup?q=mickeymantled"
 curl "http://localhost:3000/api/lookup?q=cupsey"
 curl "http://localhost:3000/api/compare"
+curl "http://localhost:3000/api/compare?left=cupsey&right=slingoor"
 ```
 
 ## Deploy
 
 No API keys are required.
-
-### Vercel
-
-Import the GitHub repository. Vercel detects Next.js and builds with `npm run build`.
 
 ### Netlify
 
@@ -84,6 +95,10 @@ Import the repository. [`netlify.toml`](./netlify.toml) sets:
 
 Netlify installs the Next.js runtime automatically. Do not add an SPA catch-all rewrite.
 
+### Vercel
+
+Import the GitHub repository. Vercel detects Next.js and builds with `npm run build`.
+
 ## Limits
 
 - Kabal HTML is parsed from the public trader page. If that markup changes, Kabal coverage can drop until the parser is updated.
@@ -92,6 +107,7 @@ Netlify installs the Next.js runtime automatically. Do not add an SPA catch-all 
 - Wallets with many holdings are scanned with a cap; pump.fun-suffixed mints are queried first.
 - Side wallets and burner wallets are not traced.
 - Prices move. Every response includes a fetch timestamp.
+- Featured board handles were checked live against pump.fun and this app's lookup pipeline. A later lookup can still fail if a public source is down.
 
 ## Creator
 
