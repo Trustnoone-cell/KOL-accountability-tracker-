@@ -9,9 +9,12 @@ import {
   StackBar,
   StatusLegend,
 } from "@/components/charts";
+import { CompareTrackRecord, TrackRecordBreakdown } from "@/components/track-record";
+import { TraderOverview } from "@/components/trader-overview";
 import { FEATURED } from "@/data/featured";
 import { formatCount, formatUtc, shortAddr, usd } from "@/lib/format";
 import { STATUS_COLOR, STATUS_LABEL, STATUS_RULES, countByStatus, graphCoins } from "@/lib/status";
+import { truncateBio } from "@/lib/track-record";
 import type { CoinRecord, CoinStatus, CompareResult, LookupResult } from "@/lib/types";
 
 type View = "compare" | "buddhaaaaa" | "mickeymantled" | "live";
@@ -259,7 +262,9 @@ function TraderPanel({ result }: { result: LookupResult }) {
           <div>
             <p className="text-xs uppercase tracking-[0.2em] text-sky-300">Trader profile</p>
             <h2 className="mt-2 text-3xl font-semibold text-white">{handle}</h2>
-            <p className="mt-2 max-w-2xl text-sm text-slate-400">{result.profile.bio ?? "No pump.fun bio listed."}</p>
+            <p className="mt-2 max-w-2xl text-sm text-slate-400">
+              {truncateBio(result.profile.bio, 220) ?? "No pump.fun bio listed."}
+            </p>
           </div>
           <div className="text-sm text-slate-400">
             <div>
@@ -307,6 +312,10 @@ function TraderPanel({ result }: { result: LookupResult }) {
           />
         </div>
       </section>
+
+      <TraderOverview result={result} />
+
+      <TrackRecordBreakdown result={result} />
 
       <section className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-800 bg-[#0d121b] p-5">
@@ -469,6 +478,9 @@ function CompareCard({ result }: { result: LookupResult }) {
         <a className="text-sm" href={`https://solscan.io/account/${result.profile.wallet}`} target="_blank" rel="noreferrer">
           Wallet
         </a>
+      </div>
+      <div className="mt-4">
+        <TraderOverview result={result} compact />
       </div>
       <div className="mt-4">
         <OutcomeDonut
@@ -673,6 +685,7 @@ export function TrackerApp({
             <CompareCard result={compare.left} />
             <CompareCard result={compare.right} />
           </div>
+          <CompareTrackRecord left={compare.left} right={compare.right} />
           <div className="rounded-2xl border border-slate-800 bg-[#0d121b] p-5">
             <h3 className="text-lg font-semibold text-white">Outcome breakdown, side by side</h3>
             <div className="mt-4 space-y-5">

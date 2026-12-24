@@ -9,6 +9,8 @@ This is a market-record tool. It reports public figures. It does not invent scor
 ## What it shows
 
 - Live trader profile: pump.fun username, wallet, linked X handle, followers, bio
+- Brief trader overview on every lookup, including a generated two-sentence summary for searched handles
+- Track Record Breakdown with survival vs. collapse counts, coin-lifespan figures, and plain-English takeaways
 - Token outcomes with factual status buckets: `Active`, `Down / Low Liq`, `Collapsed`, `Unpriced`
 - Interactive node-link coin graph with a click-through inspector
 - Outcome charts and, when Kabal lists them, entry vs current market cap
