@@ -26,10 +26,10 @@ export function CoinGraph({
   const n = Math.max(coins.length, 1);
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-[#0b1018]">
+    <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0b1018]">
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="h-auto w-full min-w-[720px]"
+        className="h-auto w-full"
         role="img"
         aria-label={`Coin graph for ${handle}`}
       >
@@ -80,13 +80,13 @@ export function CoinGraph({
                 x={lx}
                 y={ly}
                 textAnchor={anchor}
-                fontSize={17}
+                fontSize={20}
                 fill="#f8fafc"
                 fontWeight={selected === coin.mint ? 700 : 500}
               >
                 ${coin.symbol}
               </text>
-              <text x={lx} y={ly + 19} textAnchor={anchor} fontSize={14} fill="#94a3b8">
+              <text x={lx} y={ly + 22} textAnchor={anchor} fontSize={16} fill="#94a3b8">
                 {coin.mc === null ? "unpriced" : usd(coin.mc)}
               </text>
             </g>

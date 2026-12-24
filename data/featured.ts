@@ -13,6 +13,15 @@ export const FEATURED = {
   },
 } as const;
 
+export const FEATURED_OVERVIEWS: Record<string, string> = {
+  buddhaaaaa:
+    "High-volume pump.fun trader and competition leaderboard regular whose tracked coin activity shows rapid turnover across many short-lived tokens, with most tracked coins collapsing below $3K market cap or losing liquidity quickly.",
+  mofo_chad:
+    "High-volume pump.fun trader and competition leaderboard regular whose tracked coin activity shows rapid turnover across many short-lived tokens, with most tracked coins collapsing below $3K market cap or losing liquidity quickly.",
+  mickeymantled:
+    "Well-known Solana meme-coin trader included as a contrast benchmark, with a smaller set of tracked positions and a higher share of coins retaining active liquidity and market cap.",
+};
+
 export const FEATURED_RECEIPTS: Record<string, XReceipt[]> = {
   buddhaaaaa: [
     {
