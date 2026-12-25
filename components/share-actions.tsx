@@ -7,12 +7,14 @@ import {
   downloadBlob,
   drawCompareReceipt,
   drawSingleReceipt,
+  drawTokenReceipt,
 } from "@/lib/receipt-card";
-import type { LookupResult } from "@/lib/types";
+import type { CaLookupResult, LookupResult } from "@/lib/types";
 
 type ShareActionsProps =
   | { mode: "single"; result: LookupResult; shareUrl: string }
-  | { mode: "compare"; left: LookupResult; right: LookupResult; shareUrl: string };
+  | { mode: "compare"; left: LookupResult; right: LookupResult; shareUrl: string }
+  | { mode: "token"; result: CaLookupResult; shareUrl: string };
 
 function buttonClass(active = false) {
   return `rounded-full border px-4 py-1.5 text-sm ${
@@ -44,6 +46,7 @@ export function ShareActions(props: ShareActionsProps) {
   async function renderCard(): Promise<HTMLCanvasElement> {
     const canvas = document.createElement("canvas");
     if (props.mode === "single") drawSingleReceipt(canvas, props.result);
+    else if (props.mode === "token") drawTokenReceipt(canvas, props.result);
     else drawCompareReceipt(canvas, props.left, props.right);
     return canvas;
   }
@@ -52,6 +55,10 @@ export function ShareActions(props: ShareActionsProps) {
     if (props.mode === "single") {
       const handle = props.result.profile.username ?? "trader";
       return `kol-receipt-${handle}.png`;
+    }
+    if (props.mode === "token") {
+      const symbol = props.result.token.symbol ?? "token";
+      return `token-receipt-${symbol}.png`;
     }
     const left = props.left.profile.username ?? "left";
     const right = props.right.profile.username ?? "right";

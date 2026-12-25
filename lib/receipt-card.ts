@@ -1,6 +1,7 @@
-import { usd } from "./format";
+import { pct, usd } from "./format";
+import { STATUS_LABEL } from "./status";
 import { computeTrackRecord } from "./track-record";
-import type { LookupResult } from "./types";
+import type { CaLookupResult, LookupResult } from "./types";
 
 export const RECEIPT_WIDTH = 1200;
 export const RECEIPT_HEIGHT = 675;
@@ -247,6 +248,84 @@ export function drawCompareReceipt(
     compareY += lines.length * 22 + 14;
     if (compareY > 610) break;
   }
+
+  drawFooter(ctx);
+}
+
+function priceLabel(value: number | null): string {
+  if (value === null || Number.isNaN(value)) return "–";
+  if (value >= 1) return usd(value);
+  if (value >= 0.01) return `$${value.toFixed(4)}`;
+  return `$${value.toPrecision(4)}`;
+}
+
+export function drawTokenReceipt(canvas: HTMLCanvasElement, result: CaLookupResult, now = new Date()) {
+  canvas.width = RECEIPT_WIDTH;
+  canvas.height = RECEIPT_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas is not available.");
+
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, RECEIPT_WIDTH, RECEIPT_HEIGHT);
+  drawHeader(ctx, now.toISOString().replace("T", " ").slice(0, 16) + " UTC");
+
+  const token = result.token;
+  ctx.fillStyle = TEXT;
+  ctx.font = "700 42px ui-sans-serif, system-ui, sans-serif";
+  ctx.fillText(token.symbol ? `$${token.symbol}` : "Token receipt", 48, 112);
+  ctx.fillStyle = MUTED;
+  ctx.font = "500 18px ui-sans-serif, system-ui, sans-serif";
+  ctx.fillText(token.name ?? "Unnamed token", 48, 142);
+  ctx.font = "500 14px ui-monospace, SFMono-Regular, monospace";
+  ctx.fillText(token.mint, 48, 168);
+
+  const boxes = [
+    ["Price", priceLabel(token.priceUsd)],
+    ["Market cap", usd(token.mc)],
+    ["Liquidity", token.liq === null ? "–" : usd(token.liq)],
+    ["24h volume", usd(token.vol24h)],
+    ["24h change", pct(token.chg24h)],
+    ["Status", STATUS_LABEL[token.status]],
+    ["KOLs holding", `${result.holdingCount} / ${result.trackedKolCount}`],
+  ] as const;
+
+  boxes.forEach(([label, value], index) => {
+    const col = index % 4;
+    const row = Math.floor(index / 4);
+    metricBox(ctx, 48 + col * 276, 196 + row * 92, 260, 80, label, value);
+  });
+
+  ctx.fillStyle = SKY;
+  ctx.font = "700 16px ui-sans-serif, system-ui, sans-serif";
+  ctx.fillText("TRACKED KOL MATCHES", 48, 400);
+  ctx.fillStyle = TEXT;
+  ctx.font = "500 17px ui-sans-serif, system-ui, sans-serif";
+  const summary = `${result.holdingCount} of ${result.trackedKolCount} tracked KOLs currently hold this token.`;
+  ctx.fillText(summary, 48, 430);
+
+  const matchLine =
+    result.matches.length === 0
+      ? "No featured handles currently hold this token or list it in tracked history."
+      : result.matches
+          .slice(0, 6)
+          .map((match) => `${match.username}${match.currentlyHolding ? " (holding)" : " (history)"}`)
+          .join("  ·  ");
+  wrapText(ctx, matchLine, 1100, 2).forEach((line, index) => {
+    ctx.fillText(line, 48, 460 + index * 22);
+  });
+
+  ctx.fillStyle = MUTED;
+  ctx.font = "500 14px ui-sans-serif, system-ui, sans-serif";
+  wrapText(ctx, result.disclaimer, 1100, 2).forEach((line, index) => {
+    ctx.fillText(line, 48, 520 + index * 20);
+  });
+
+  ctx.fillStyle = GREEN;
+  ctx.fillRect(48, 600, 18, 8);
+  ctx.fillStyle = AMBER;
+  ctx.fillRect(70, 600, 18, 8);
+  ctx.fillStyle = RED;
+  ctx.fillRect(92, 600, 18, 8);
 
   drawFooter(ctx);
 }

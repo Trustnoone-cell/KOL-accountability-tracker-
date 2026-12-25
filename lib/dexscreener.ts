@@ -13,6 +13,8 @@ export type DexPair = {
   fdv?: number;
   marketCap?: number;
   pairCreatedAt?: number;
+  priceUsd?: string;
+  info?: { imageUrl?: string };
 };
 
 export type DexQuote = {
@@ -28,6 +30,11 @@ export type DexQuote = {
   pairUrl: string | null;
   pairCreatedAtMs: number | null;
   note: string | null;
+};
+
+export type DexTokenDetail = DexQuote & {
+  priceUsd: number | null;
+  logoUrl: string | null;
 };
 
 function chunk<T>(items: T[], size: number): T[][] {
@@ -75,6 +82,23 @@ function toQuote(mint: string, pairs: DexPair[]): DexQuote | null {
   };
 }
 
+function parsePriceUsd(value: string | undefined): number | null {
+  if (!value) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function toTokenDetail(mint: string, pairs: DexPair[]): DexTokenDetail | null {
+  const quote = toQuote(mint, pairs);
+  if (!quote) return null;
+  const pair = pickPair(mint, pairs);
+  return {
+    ...quote,
+    priceUsd: parsePriceUsd(pair?.priceUsd),
+    logoUrl: pair?.info?.imageUrl ?? null,
+  };
+}
+
 export async function fetchDexQuotes(mints: string[]): Promise<Map<string, DexQuote>> {
   const unique = [...new Set(mints)];
   const groups = chunk(unique, 30);
@@ -92,4 +116,11 @@ export async function fetchDexQuotes(mints: string[]): Promise<Map<string, DexQu
   });
 
   return quotes;
+}
+
+export async function fetchDexToken(mint: string): Promise<DexTokenDetail | null> {
+  const url = `https://api.dexscreener.com/tokens/v1/solana/${mint}`;
+  const pairs = await fetchJson<DexPair[]>(url, { timeoutMs: 8000, retries: 1 });
+  const list = Array.isArray(pairs) ? pairs : [];
+  return toTokenDetail(mint, list);
 }
