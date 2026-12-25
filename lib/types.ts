@@ -109,3 +109,58 @@ export type LookupError = {
   query: string;
   fetchedAt: string;
 };
+
+export type CaKolMatch = {
+  username: string;
+  xUsername: string | null;
+  followers: number | null;
+  profileImage: string | null;
+  currentlyHolding: boolean;
+  heldAmount: string | null;
+  inTrackedHistory: boolean;
+  historyPosition: Position | null;
+  receiptCount: number;
+  matchReasons: string[];
+  traderPath: string;
+};
+
+export type CaTokenCard = {
+  mint: string;
+  name: string | null;
+  symbol: string | null;
+  logoUrl: string | null;
+  priceUsd: number | null;
+  mc: number | null;
+  liq: number | null;
+  vol24h: number | null;
+  chg24h: number | null;
+  pairCreatedAt: string | null;
+  pairCreatedAtMs: number | null;
+  dexId: string | null;
+  quoteSymbol: string | null;
+  pairUrl: string | null;
+  pumpfunUrl: string;
+  solscanUrl: string;
+  status: CoinStatus;
+  note: string | null;
+};
+
+export type CaLookupResult = {
+  fetchedAt: string;
+  mint: string;
+  token: CaTokenCard;
+  trackedKolCount: number;
+  holdingCount: number;
+  historyCount: number;
+  checkedKols: string[];
+  matches: CaKolMatch[];
+  notes: SourceNote[];
+  coverage: string;
+  disclaimer: string;
+};
+
+export type CaDetectResult = {
+  address: string;
+  isMint: boolean | null;
+  fetchedAt: string;
+};

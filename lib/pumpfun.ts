@@ -73,6 +73,98 @@ async function fetchPumpUserFromProfilePage(id: string): Promise<PumpUser | null
   }
 }
 
+export type PumpCoin = {
+  mint: string;
+  name: string | null;
+  symbol: string | null;
+  imageUri: string | null;
+  usdMarketCap: number | null;
+  createdAtMs: number | null;
+};
+
+function asFiniteNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function parsePumpCoin(data: unknown, mint: string): PumpCoin | null {
+  if (!data || typeof data !== "object") return null;
+  const row = data as Record<string, unknown>;
+  const name = typeof row.name === "string" ? row.name : null;
+  const symbol = typeof row.symbol === "string" ? row.symbol : null;
+  const imageUri =
+    typeof row.image_uri === "string"
+      ? row.image_uri
+      : typeof row.imageUri === "string"
+        ? row.imageUri
+        : null;
+  if (!name && !symbol && !imageUri) return null;
+  return {
+    mint,
+    name,
+    symbol,
+    imageUri,
+    usdMarketCap: asFiniteNumber(row.usd_market_cap) ?? asFiniteNumber(row.usdMarketCap),
+    createdAtMs: asFiniteNumber(row.created_timestamp) ?? asFiniteNumber(row.createdTimestamp),
+  };
+}
+
+async function fetchPumpCoinFromPage(mint: string): Promise<PumpCoin | null> {
+  const url = `https://pump.fun/coin/${encodeURIComponent(mint)}`;
+  try {
+    const html = await fetchText(url, {
+      timeoutMs: 8000,
+      retries: 0,
+      accept: "text/html",
+      headers: PUMP_HEADERS,
+    });
+    const title = html.match(/<meta property="og:title" content="([^"]+)"/i)?.[1] ?? null;
+    const image = html.match(/<meta property="og:image" content="([^"]+)"/i)?.[1] ?? null;
+    const named = title?.match(/^(.*?)\s+\(\$([^)]+)\)/);
+    if (!named) return null;
+    return {
+      mint,
+      name: named[1]?.trim() || title,
+      symbol: named[2]?.trim() ?? null,
+      imageUri: image,
+      usdMarketCap: null,
+      createdAtMs: null,
+    };
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 404) return null;
+    return null;
+  }
+}
+
+export async function fetchPumpCoin(mint: string): Promise<PumpCoin | null> {
+  const urls = [
+    `https://frontend-api-v3.pump.fun/coins/${encodeURIComponent(mint)}`,
+    `https://frontend-api-v3.pump.fun/coins-v2/${encodeURIComponent(mint)}`,
+  ];
+  for (const url of urls) {
+    try {
+      const data = await fetchJsonAllow404<unknown>(url, {
+        timeoutMs: 5000,
+        retries: 0,
+        headers: PUMP_HEADERS,
+      });
+      const parsed = parsePumpCoin(data, mint);
+      if (parsed) return parsed;
+    } catch {
+      // pump.fun coin APIs are unofficial and can 403/404.
+    }
+  }
+  return null;
+}
+
+export async function fetchPumpCoinPage(mint: string): Promise<PumpCoin | null> {
+  return fetchPumpCoinFromPage(mint);
+}
+
 export async function fetchPumpUser(id: string): Promise<PumpUser | null> {
   const url = `https://frontend-api-v3.pump.fun/users/${encodeURIComponent(id)}`;
   try {

@@ -12,20 +12,25 @@ import {
 } from "@/components/charts";
 import { FeaturedBoard } from "@/components/featured-board";
 import { ShareActions } from "@/components/share-actions";
+import { TokenLookupPanel } from "@/components/token-lookup";
 import { CompareTrackRecord, TrackRecordBreakdown } from "@/components/track-record";
 import { TraderOverview } from "@/components/trader-overview";
 import { FEATURED } from "@/data/featured";
-import { formatCount, formatUtc, shortAddr, usd } from "@/lib/format";
+import { formatCount, formatUtc, looksLikeContractQuery, normalizeQuery, shortAddr, usd } from "@/lib/format";
 import {
   absoluteShareUrl,
+  caSharePath,
   comparePickPath,
   compareSharePath,
+  detectSharePath,
   parseShareSearchParams,
   traderSharePath,
 } from "@/lib/share";
 import { STATUS_COLOR, STATUS_LABEL, STATUS_RULES, countByStatus, graphCoins } from "@/lib/status";
 import { truncateBio } from "@/lib/track-record";
-import type { CoinRecord, CoinStatus, CompareResult, LookupResult } from "@/lib/types";
+import type { CaLookupResult, CoinRecord, CoinStatus, CompareResult, LookupResult } from "@/lib/types";
+
+type SearchMode = "auto" | "kol" | "ca";
 
 type SortKey = "date" | "mc" | "liq";
 
@@ -525,10 +530,12 @@ export function TrackerApp() {
   const searchParams = useSearchParams();
   const view = parseShareSearchParams(searchParams);
   const [query, setQuery] = useState("");
+  const [searchMode, setSearchMode] = useState<SearchMode>("auto");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [compare, setCompare] = useState<CompareResult | null>(null);
   const [live, setLive] = useState<LookupResult | null>(null);
+  const [token, setToken] = useState<CaLookupResult | null>(null);
 
   function goHome() {
     setError(null);
@@ -540,6 +547,38 @@ export function TrackerApp() {
     setError(null);
     setQuery(handle);
     router.push(traderSharePath(handle));
+  }
+
+  function inspectCa(mint: string) {
+    setError(null);
+    setQuery(mint);
+    router.push(caSharePath(mint));
+  }
+
+  function submitSearch(raw: string) {
+    const next = normalizeQuery(raw);
+    if (!next) {
+      setError(
+        searchMode === "ca"
+          ? "Enter a Solana token contract address."
+          : "Enter a pump.fun username, Solana wallet, or token contract address.",
+      );
+      return;
+    }
+    if (view.kind === "compare-pick" && searchMode !== "ca" && !looksLikeContractQuery(next)) {
+      router.push(compareSharePath(view.left, next));
+      return;
+    }
+    if (searchMode === "ca" || (searchMode === "auto" && looksLikeContractQuery(next))) {
+      if (searchMode === "auto") {
+        setQuery(next);
+        router.push(detectSharePath(next));
+        return;
+      }
+      inspectCa(next);
+      return;
+    }
+    inspect(next);
   }
 
   function startCompare(handle: string) {
@@ -560,6 +599,8 @@ export function TrackerApp() {
   }
 
   const traderQuery = view.kind === "trader" ? view.query : "";
+  const caMint = view.kind === "ca" ? view.mint : "";
+  const detectQuery = view.kind === "detect" ? view.query : "";
   const compareLeft = view.kind === "compare" ? view.left : "";
   const compareRight = view.kind === "compare" ? view.right : "";
 
@@ -567,11 +608,12 @@ export function TrackerApp() {
     let cancelled = false;
 
     async function load() {
-      if (!traderQuery && !compareLeft) {
+      if (!traderQuery && !compareLeft && !caMint && !detectQuery) {
         setLoading(false);
         setError(null);
         setLive(null);
         setCompare(null);
+        setToken(null);
         return;
       }
 
@@ -579,8 +621,40 @@ export function TrackerApp() {
       setError(null);
       setLive(null);
       setCompare(null);
+      setToken(null);
       try {
-        if (traderQuery) {
+        if (detectQuery) {
+          const detectResponse = await fetch(
+            `/api/ca?address=${encodeURIComponent(detectQuery)}&detect=1`,
+            { cache: "no-store" },
+          );
+          const detectData = (await detectResponse.json()) as { isMint?: boolean | null; error?: string };
+          if (!detectResponse.ok) throw new Error(detectData.error ?? "Contract lookup failed.");
+          if (detectData.isMint !== false) {
+            const response = await fetch(`/api/ca?address=${encodeURIComponent(detectQuery)}`, { cache: "no-store" });
+            const data = (await response.json()) as CaLookupResult & { error?: string };
+            if (response.ok) {
+              if (!cancelled) {
+                setToken(data);
+                router.replace(caSharePath(detectQuery));
+              }
+              return;
+            }
+            if (response.status !== 404) throw new Error(data.error ?? "Contract lookup failed.");
+          }
+          const response = await fetch(`/api/lookup?q=${encodeURIComponent(detectQuery)}`, { cache: "no-store" });
+          const data = (await response.json()) as LookupResult & { error?: string };
+          if (!response.ok) throw new Error(data.error ?? "Lookup failed.");
+          if (!cancelled) {
+            setLive(data);
+            router.replace(traderSharePath(detectQuery));
+          }
+        } else if (caMint) {
+          const response = await fetch(`/api/ca?address=${encodeURIComponent(caMint)}`, { cache: "no-store" });
+          const data = (await response.json()) as CaLookupResult & { error?: string };
+          if (!response.ok) throw new Error(data.error ?? "Contract lookup failed.");
+          if (!cancelled) setToken(data);
+        } else if (traderQuery) {
           const response = await fetch(`/api/lookup?q=${encodeURIComponent(traderQuery)}`, { cache: "no-store" });
           const data = (await response.json()) as LookupResult & { error?: string };
           if (!response.ok) throw new Error(data.error ?? "Lookup failed.");
@@ -605,16 +679,21 @@ export function TrackerApp() {
     return () => {
       cancelled = true;
     };
-  }, [traderQuery, compareLeft, compareRight]);
+  }, [traderQuery, compareLeft, compareRight, caMint, detectQuery, router]);
 
-  const activeTrader = view.kind === "trader" ? live : null;
+  const activeTrader = view.kind === "trader" || view.kind === "detect" ? live : null;
+  const activeToken = view.kind === "ca" || view.kind === "detect" ? token : null;
   const compareReady = view.kind === "compare" ? compare : null;
   const shareUrl =
     view.kind === "trader"
       ? absoluteShareUrl(traderSharePath(view.query), currentOrigin())
-      : view.kind === "compare"
-        ? absoluteShareUrl(compareSharePath(view.left, view.right), currentOrigin())
-        : absoluteShareUrl("/", currentOrigin());
+      : view.kind === "ca"
+        ? absoluteShareUrl(caSharePath(view.mint), currentOrigin())
+        : view.kind === "detect"
+          ? absoluteShareUrl(token ? caSharePath(view.query) : traderSharePath(view.query), currentOrigin())
+          : view.kind === "compare"
+            ? absoluteShareUrl(compareSharePath(view.left, view.right), currentOrigin())
+            : absoluteShareUrl("/", currentOrigin());
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 md:px-8">
@@ -622,33 +701,51 @@ export function TrackerApp() {
         <p className="text-xs uppercase tracking-[0.25em] text-sky-300">Open-source market record</p>
         <h1 className="text-4xl font-semibold tracking-tight text-white md:text-5xl">KOL Accountability Tracker</h1>
         <p className="max-w-3xl text-base text-slate-400">
-          Paste a pump.fun username or Solana wallet to pull a live profile, token outcomes, and an interactive coin
-          graph. Featured traders are listed below so a first visit does not require a handle. Figures come from public
-          sources and are not buy or sell advice.
+          Paste a pump.fun username, Solana wallet, or token contract address. Handle lookups pull a live profile, token
+          outcomes, and an interactive coin graph. Contract lookups show live token figures and which tracked KOLs
+          currently hold the mint or have it in tracked history. Featured traders are listed below so a first visit does
+          not require a handle. Figures come from public sources and are not buy or sell advice.
         </p>
       </header>
 
       <section className="rounded-2xl border border-slate-800 bg-[#0d121b] p-4 md:p-5">
+        <div className="mb-3 flex flex-wrap gap-2">
+          {(
+            [
+              ["auto", "Auto"],
+              ["kol", "KOL / wallet"],
+              ["ca", "Token CA"],
+            ] as const
+          ).map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setSearchMode(mode)}
+              className={`rounded-full border px-3 py-1 text-xs ${
+                searchMode === mode ? "border-sky-400 bg-sky-400/10 text-sky-200" : "border-slate-700 text-slate-300"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <form
           className="flex flex-col gap-3 md:flex-row"
           onSubmit={(event) => {
             event.preventDefault();
-            const next = query.trim().replace(/^@/, "");
-            if (!next) {
-              setError("Enter a pump.fun username or Solana wallet address.");
-              return;
-            }
-            if (view.kind === "compare-pick") {
-              router.push(compareSharePath(view.left, next));
-              return;
-            }
-            inspect(next);
+            submitSearch(query);
           }}
         >
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="pump.fun username or Solana wallet"
+            placeholder={
+              searchMode === "ca"
+                ? "Solana token contract address"
+                : searchMode === "kol"
+                  ? "pump.fun username or Solana wallet"
+                  : "KOL handle, Solana wallet, or token CA"
+            }
             className="w-full rounded-xl border border-slate-700 bg-[#07090d] px-4 py-3 text-slate-100 outline-none ring-sky-400 focus:ring-2"
           />
           <button
@@ -658,6 +755,13 @@ export function TrackerApp() {
             Look up
           </button>
         </form>
+        <p className="mt-3 text-xs text-slate-500">
+          {searchMode === "ca"
+            ? "Paste a 32–44 character Solana token contract address."
+            : searchMode === "kol"
+              ? "Search a pump.fun username or Solana wallet."
+              : "Auto detects a 32–44 character Solana address. Token mints open the contract lookup. Wallets stay on the KOL receipt. Use the tabs to force either search."}
+        </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
@@ -700,6 +804,11 @@ export function TrackerApp() {
           {view.kind === "trader" ? (
             <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-4 py-1.5 text-sm text-emerald-200">
               Live: {view.query}
+            </span>
+          ) : null}
+          {activeToken ? (
+            <span className="max-w-full truncate rounded-full border border-emerald-500/40 bg-emerald-500/10 px-4 py-1.5 text-sm text-emerald-200">
+              CA: {shortAddr(activeToken.mint, 6)}
             </span>
           ) : null}
           {view.kind === "compare" ? (
@@ -774,13 +883,20 @@ export function TrackerApp() {
         </section>
       ) : null}
 
-      {!loading && view.kind === "trader" && activeTrader ? (
+      {!loading && (view.kind === "trader" || view.kind === "detect") && activeTrader ? (
         <div className="space-y-6">
           <ShareActions mode="single" result={activeTrader} shareUrl={shareUrl} />
           <TraderPanel
             key={`${activeTrader.profile.wallet}-${activeTrader.fetchedAt}`}
             result={activeTrader}
           />
+        </div>
+      ) : null}
+
+      {!loading && (view.kind === "ca" || view.kind === "detect") && activeToken ? (
+        <div className="space-y-6">
+          <ShareActions mode="token" result={activeToken} shareUrl={shareUrl} />
+          <TokenLookupPanel result={activeToken} onOpenTrader={inspect} />
         </div>
       ) : null}
 

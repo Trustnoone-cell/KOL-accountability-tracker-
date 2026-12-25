@@ -64,6 +64,89 @@ async function rpcTokenAccounts(wallet: string, programId: string): Promise<Pars
   throw lastError instanceof Error ? lastError : new Error("Solana RPC failed");
 }
 
+type AccountInfoResponse = {
+  result?: {
+    value?: {
+      owner?: string;
+      data?:
+        | {
+            parsed?: {
+              type?: string;
+            };
+          }
+        | [string, string];
+    } | null;
+  };
+  error?: { message?: string };
+};
+
+async function rpcCall<T>(method: string, params: unknown[], timeoutMs: number): Promise<T> {
+  let lastError: unknown;
+  for (const rpc of RPCS) {
+    try {
+      const body = JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method,
+        params,
+      });
+      const data = await fetchJson<T & { error?: { message?: string } }>(rpc, {
+        method: "POST",
+        body,
+        headers: { "Content-Type": "application/json" },
+        timeoutMs,
+        retries: 1,
+      });
+      if (data.error) {
+        throw new Error(data.error.message ?? "Solana RPC error");
+      }
+      return data;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Solana RPC failed");
+}
+
+export async function isMintAccount(address: string): Promise<boolean | null> {
+  try {
+    const data = await rpcCall<AccountInfoResponse>(
+      "getAccountInfo",
+      [address, { encoding: "jsonParsed" }],
+      7000,
+    );
+    const value = data.result?.value;
+    if (!value) return false;
+    const parsed = value.data && !Array.isArray(value.data) ? value.data.parsed : null;
+    if (parsed?.type === "mint") return true;
+    if (value.owner === TOKEN_PROGRAM || value.owner === TOKEN_2022_PROGRAM) {
+      return parsed?.type === "mint";
+    }
+    return false;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchMintHolding(wallet: string, mint: string): Promise<Holding | null> {
+  const data = await rpcCall<RpcResponse>(
+    "getTokenAccountsByOwner",
+    [wallet, { mint }, { encoding: "jsonParsed" }],
+    8000,
+  );
+  const accounts = data.result?.value ?? [];
+  let amount = 0;
+  for (const account of accounts) {
+    amount += account.account.data.parsed?.info?.tokenAmount?.uiAmount ?? 0;
+  }
+  if (amount <= 0) return null;
+  return {
+    mint,
+    amount,
+    amountText: amount.toLocaleString("en-US", { maximumFractionDigits: 6 }),
+  };
+}
+
 export async function fetchHoldings(wallet: string): Promise<{
   tokenAccounts: number;
   holdings: Holding[];

@@ -21,6 +21,19 @@ export async function generateMetadata({ searchParams }: HomeProps): Promise<Met
       twitter: { card: "summary_large_image", title, description },
     };
   }
+  if (view.kind === "ca" || view.kind === "detect") {
+    const mint = view.kind === "ca" ? view.mint : view.query;
+    const title = `${mint} token lookup · KOL Accountability Tracker`;
+    const description = `Live Solana token figures for ${mint}, plus which tracked KOLs currently hold the mint or have it in tracked history.`;
+    const path = view.kind === "ca" ? `/?ca=${encodeURIComponent(mint)}` : `/?q=${encodeURIComponent(mint)}`;
+    return {
+      title,
+      description,
+      alternates: { canonical: path },
+      openGraph: { title, description, url: path },
+      twitter: { card: "summary_large_image", title, description },
+    };
+  }
   if (view.kind === "compare" || view.kind === "compare-pick") {
     const pair = view.kind === "compare" ? `${view.left} vs ${view.right}` : view.left;
     const title = `${pair} · KOL Accountability Tracker`;

@@ -86,6 +86,30 @@ export function isSolanaAddress(value: string): boolean {
   return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value);
 }
 
+export function extractContractAddress(raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return null;
+  if (isSolanaAddress(value)) return value;
+
+  const patterns = [
+    /(?:pump\.fun\/(?:coin|token)\/)([1-9A-HJ-NP-Za-km-z]{32,44})/i,
+    /(?:dexscreener\.com\/solana\/)([1-9A-HJ-NP-Za-km-z]{32,44})/i,
+    /(?:solscan\.io\/token\/)([1-9A-HJ-NP-Za-km-z]{32,44})/i,
+    /(?:birdeye\.so\/token\/)([1-9A-HJ-NP-Za-km-z]{32,44})/i,
+  ];
+  for (const pattern of patterns) {
+    const match = value.match(pattern);
+    if (match?.[1] && isSolanaAddress(match[1])) return match[1];
+  }
+  return null;
+}
+
+export function looksLikeContractQuery(raw: string): boolean {
+  return extractContractAddress(raw) !== null;
+}
+
 export function normalizeQuery(raw: string): string {
+  const extracted = extractContractAddress(raw);
+  if (extracted) return extracted;
   return raw.trim().replace(/^@/, "");
 }

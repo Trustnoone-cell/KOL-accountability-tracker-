@@ -124,7 +124,7 @@ export function FeaturedBoard({
       </div>
 
       <p className="rounded-xl border border-slate-800 bg-[#10151f] px-4 py-3 text-sm text-slate-400">
-        Search any pump.fun handle or Solana wallet above. To suggest another public trader, open a{" "}
+        Search any pump.fun handle, Solana wallet, or token contract address above. To suggest another public trader, open a{" "}
         <a href="https://github.com/Trustnoone-cell/KOL-accountability-tracker-/issues" target="_blank" rel="noreferrer">
           GitHub issue
         </a>

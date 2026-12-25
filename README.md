@@ -2,16 +2,17 @@
 
 **Live app:** [https://kol-accountability-tracker.netlify.app](https://kol-accountability-tracker.netlify.app)
 
-Open-source web app that maps a pump.fun trader to public coin outcomes. Paste any pump.fun username or Solana wallet to load a live profile, or start from the Featured KOLs board on the home view.
+Open-source web app that maps a pump.fun trader to public coin outcomes. Paste any pump.fun username or Solana wallet to load a live profile, paste a Solana token contract address to load a live token receipt, or start from the Featured KOLs board on the home view.
 
 This is a market-record tool. It reports public figures. It does not invent scores, accuse anyone of a crime, or give buy or sell advice.
 
 ## Core features
 
 - **Featured KOL board** on the home view, with Inspect and Compare actions and live-loaded coin counts
+- **Contract address lookup** for a Solana mint: live token card, status badge, and which tracked KOLs currently hold the token or have it in tracked history
 - **Live track-record breakdowns**: survival vs. collapse counts, lifespan figures, median vs. top market cap, and plain-English takeaways
 - **Side-by-side comparison** of any two handles or wallets
-- **Shareable URLs** that reopen the same single-trader or compare view
+- **Shareable URLs** that reopen the same single-trader, compare, or token view
 - **Downloadable X receipt cards** (1200×675 PNG) generated in the browser, plus Copy Share Link
 - Interactive coin graph, outcome charts, and a filterable coin table
 - Token outcomes in factual status buckets: `Active`, `Down / Low Liq`, `Collapsed`, `Unpriced`
@@ -23,8 +24,9 @@ This is a market-record tool. It reports public figures. It does not invent scor
 | Home / Featured KOLs | `https://kol-accountability-tracker.netlify.app/` |
 | Single trader | `https://kol-accountability-tracker.netlify.app/?trader=cupsey` |
 | Compare | `https://kol-accountability-tracker.netlify.app/?compare=buddhaaaaa,mickeymantled` |
+| Token CA | `https://kol-accountability-tracker.netlify.app/?ca=5kMez1eEsZ8FVTaukwrn2vyuGLEXGBCpfK5SRkqPpump` |
 
-`?q=` is accepted as an alias for `?trader=`.
+`?q=` is accepted as an alias for `?trader=`. When `q` is a 32–44 character Solana address, the app detects whether it is a token mint or a wallet.
 
 ## How the live data pipeline works
 
@@ -35,6 +37,8 @@ All live lookups run on the server so the browser never has to call third-party 
 3. Otherwise read current SPL / Token-2022 balances from public Solana RPC. A balance does not prove a buy.
 4. Price mapped mints on DexScreener and classify each coin with the status rules below.
 5. Optionally attach RugCheck summaries for the graph set.
+
+Contract lookups run on `/api/ca?address=<mint>`. The server loads DexScreener pair data, pump.fun metadata when available, classifies the token with the same status rules, then checks each featured KOL in parallel for a current mint balance, Kabal history, and curated X receipts. Holding a token does not prove a purchase or endorsement.
 
 | Source | What it provides | Notes |
 | --- | --- | --- |
@@ -77,6 +81,7 @@ Live API examples:
 ```bash
 curl "http://localhost:3000/api/lookup?q=buddhaaaaa"
 curl "http://localhost:3000/api/lookup?q=cupsey"
+curl "http://localhost:3000/api/ca?address=5kMez1eEsZ8FVTaukwrn2vyuGLEXGBCpfK5SRkqPpump"
 curl "http://localhost:3000/api/compare"
 curl "http://localhost:3000/api/compare?left=cupsey&right=slingoor"
 ```

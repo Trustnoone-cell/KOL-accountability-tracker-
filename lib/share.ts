@@ -1,10 +1,12 @@
-import { normalizeQuery } from "./format";
+import { looksLikeContractQuery, normalizeQuery } from "./format";
 
 export const SITE_ORIGIN = "https://kol-accountability-tracker.netlify.app";
 
 export type ShareView =
   | { kind: "home" }
   | { kind: "trader"; query: string }
+  | { kind: "ca"; mint: string }
+  | { kind: "detect"; query: string }
   | { kind: "compare"; left: string; right: string }
   | { kind: "compare-pick"; left: string };
 
@@ -16,6 +18,7 @@ function firstParam(value: string | string[] | undefined): string | null {
 export function parseShareSearch(params: {
   trader?: string | string[] | undefined;
   q?: string | string[] | undefined;
+  ca?: string | string[] | undefined;
   compare?: string | string[] | undefined;
   left?: string | string[] | undefined;
   right?: string | string[] | undefined;
@@ -34,8 +37,15 @@ export function parseShareSearch(params: {
     if (parts.length === 1) return { kind: "compare-pick", left: parts[0] };
   }
 
-  const trader = normalizeQuery(firstParam(params.trader) ?? firstParam(params.q) ?? "");
-  if (trader) return { kind: "trader", query: trader };
+  const ca = normalizeQuery(firstParam(params.ca) ?? "");
+  if (ca) return { kind: "ca", mint: ca };
+
+  const traderParam = normalizeQuery(firstParam(params.trader) ?? "");
+  if (traderParam) return { kind: "trader", query: traderParam };
+
+  const q = normalizeQuery(firstParam(params.q) ?? "");
+  if (q && looksLikeContractQuery(q)) return { kind: "detect", query: q };
+  if (q) return { kind: "trader", query: q };
   return { kind: "home" };
 }
 
@@ -43,6 +53,7 @@ export function parseShareSearchParams(searchParams: URLSearchParams): ShareView
   return parseShareSearch({
     trader: searchParams.get("trader") ?? undefined,
     q: searchParams.get("q") ?? undefined,
+    ca: searchParams.get("ca") ?? undefined,
     compare: searchParams.get("compare") ?? undefined,
     left: searchParams.get("left") ?? undefined,
     right: searchParams.get("right") ?? undefined,
@@ -51,6 +62,14 @@ export function parseShareSearchParams(searchParams: URLSearchParams): ShareView
 
 export function traderSharePath(query: string): string {
   return `/?trader=${encodeURIComponent(normalizeQuery(query))}`;
+}
+
+export function caSharePath(mint: string): string {
+  return `/?ca=${encodeURIComponent(normalizeQuery(mint))}`;
+}
+
+export function detectSharePath(query: string): string {
+  return `/?q=${encodeURIComponent(normalizeQuery(query))}`;
 }
 
 export function compareSharePath(left: string, right: string): string {
@@ -63,6 +82,8 @@ export function comparePickPath(left: string): string {
 
 export function sharePathForView(view: ShareView): string {
   if (view.kind === "trader") return traderSharePath(view.query);
+  if (view.kind === "ca") return caSharePath(view.mint);
+  if (view.kind === "detect") return detectSharePath(view.query);
   if (view.kind === "compare") return compareSharePath(view.left, view.right);
   if (view.kind === "compare-pick") return comparePickPath(view.left);
   return "/";
