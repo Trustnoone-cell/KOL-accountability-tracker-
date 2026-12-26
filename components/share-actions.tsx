@@ -7,14 +7,17 @@ import {
   downloadBlob,
   drawCompareReceipt,
   drawSingleReceipt,
+  drawTimingReceipt,
   drawTokenReceipt,
 } from "@/lib/receipt-card";
+import type { TimingLookupResult } from "@/lib/timing";
 import type { CaLookupResult, LookupResult } from "@/lib/types";
 
 type ShareActionsProps =
   | { mode: "single"; result: LookupResult; shareUrl: string }
   | { mode: "compare"; left: LookupResult; right: LookupResult; shareUrl: string }
-  | { mode: "token"; result: CaLookupResult; shareUrl: string };
+  | { mode: "token"; result: CaLookupResult; shareUrl: string }
+  | { mode: "timing"; result: TimingLookupResult; shareUrl: string };
 
 function buttonClass(active = false) {
   return `rounded-full border px-4 py-1.5 text-sm ${
@@ -47,6 +50,7 @@ export function ShareActions(props: ShareActionsProps) {
     const canvas = document.createElement("canvas");
     if (props.mode === "single") drawSingleReceipt(canvas, props.result);
     else if (props.mode === "token") drawTokenReceipt(canvas, props.result);
+    else if (props.mode === "timing") drawTimingReceipt(canvas, props.result);
     else drawCompareReceipt(canvas, props.left, props.right);
     return canvas;
   }
@@ -59,6 +63,11 @@ export function ShareActions(props: ShareActionsProps) {
     if (props.mode === "token") {
       const symbol = props.result.token.symbol ?? "token";
       return `token-receipt-${symbol}.png`;
+    }
+    if (props.mode === "timing") {
+      const handle = props.result.username ?? "wallet";
+      const symbol = props.result.tokenSymbol ?? "token";
+      return `call-timing-${handle}-${symbol}.png`;
     }
     const left = props.left.profile.username ?? "left";
     const right = props.right.profile.username ?? "right";

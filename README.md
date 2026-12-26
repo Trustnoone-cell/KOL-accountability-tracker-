@@ -10,6 +10,7 @@ This is a market-record tool. It reports public figures. It does not invent scor
 
 - **Featured KOL board** on the home view, with Inspect and Compare actions and live-loaded coin counts
 - **Contract address lookup** for a Solana mint: live token card, status badge, and which tracked KOLs currently hold the token or have it in tracked history
+- **Call Timing Check** for Buy-Before-Call / Sell-After-Call: resolve a KOL handle or wallet, decode an X post timestamp from the Snowflake status ID, and read public Solana trades for that mint
 - **Live track-record breakdowns**: survival vs. collapse counts, lifespan figures, median vs. top market cap, and plain-English takeaways
 - **Side-by-side comparison** of any two handles or wallets
 - **Shareable URLs** that reopen the same single-trader, compare, or token view
@@ -25,6 +26,7 @@ This is a market-record tool. It reports public figures. It does not invent scor
 | Single trader | `https://kol-accountability-tracker.netlify.app/?trader=cupsey` |
 | Compare | `https://kol-accountability-tracker.netlify.app/?compare=buddhaaaaa,mickeymantled` |
 | Token CA | `https://kol-accountability-tracker.netlify.app/?ca=5kMez1eEsZ8FVTaukwrn2vyuGLEXGBCpfK5SRkqPpump` |
+| Call Timing | `https://kol-accountability-tracker.netlify.app/?timing=buddhaaaaa&mint=3X1Ht7pFwyFnPpZ9eftXrzscnCJ5HcUj63emegkMpump&call=https://x.com/mofo_chad/status/2135770778163712422` |
 
 `?q=` is accepted as an alias for `?trader=`. When `q` is a 32–44 character Solana address, the app detects whether it is a token mint or a wallet.
 
@@ -39,6 +41,8 @@ All live lookups run on the server so the browser never has to call third-party 
 5. Optionally attach RugCheck summaries for the graph set.
 
 Contract lookups run on `/api/ca?address=<mint>`. The server loads DexScreener pair data, pump.fun metadata when available, classifies the token with the same status rules, then checks each featured KOL in parallel for a current mint balance, Kabal history, and curated X receipts. Holding a token does not prove a purchase or endorsement.
+
+Call Timing lookups run on `/api/timing?q=<handle-or-wallet>&mint=<mint>&call=<x-url-or-utc>`. The server resolves the wallet, decodes the call timestamp from an X Snowflake ID when a post URL is pasted, then reads public Solana token-account history for that wallet and mint.
 
 | Source | What it provides | Notes |
 | --- | --- | --- |
@@ -73,6 +77,7 @@ Useful checks:
 ```bash
 npm run lint
 npm run typecheck
+npm run test
 npm run build
 ```
 
@@ -84,6 +89,7 @@ curl "http://localhost:3000/api/lookup?q=cupsey"
 curl "http://localhost:3000/api/ca?address=5kMez1eEsZ8FVTaukwrn2vyuGLEXGBCpfK5SRkqPpump"
 curl "http://localhost:3000/api/compare"
 curl "http://localhost:3000/api/compare?left=cupsey&right=slingoor"
+curl "http://localhost:3000/api/timing?q=buddhaaaaa&mint=3X1Ht7pFwyFnPpZ9eftXrzscnCJ5HcUj63emegkMpump&call=https://x.com/mofo_chad/status/2135770778163712422"
 ```
 
 ## Deploy

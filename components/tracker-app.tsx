@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { CallTimingPanel } from "@/components/call-timing";
 import { CoinGraph } from "@/components/coin-graph";
 import {
   EntryDropChart,
@@ -24,13 +25,16 @@ import {
   compareSharePath,
   detectSharePath,
   parseShareSearchParams,
+  timingFormPath,
+  timingSharePath,
   traderSharePath,
 } from "@/lib/share";
 import { STATUS_COLOR, STATUS_LABEL, STATUS_RULES, countByStatus, graphCoins } from "@/lib/status";
 import { truncateBio } from "@/lib/track-record";
+import type { TimingLookupResult } from "@/lib/timing";
 import type { CaLookupResult, CoinRecord, CoinStatus, CompareResult, LookupResult } from "@/lib/types";
 
-type SearchMode = "auto" | "kol" | "ca";
+type SearchMode = "auto" | "kol" | "ca" | "timing";
 
 type SortKey = "date" | "mc" | "liq";
 
@@ -73,7 +77,15 @@ function SourceNotes({ result }: { result: LookupResult }) {
   );
 }
 
-function CoinInspector({ coin }: { coin: CoinRecord }) {
+function CoinInspector({
+  coin,
+  traderQuery,
+  onCheckTiming,
+}: {
+  coin: CoinRecord;
+  traderQuery: string;
+  onCheckTiming: (query: string, mint: string, call?: string) => void;
+}) {
   return (
     <div className="rounded-2xl border border-slate-800 bg-[#10151f] p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -154,6 +166,13 @@ function CoinInspector({ coin }: { coin: CoinRecord }) {
         <a href={`https://solscan.io/token/${coin.mint}`} target="_blank" rel="noreferrer">
           Solscan
         </a>
+        <button
+          type="button"
+          onClick={() => onCheckTiming(traderQuery, coin.mint)}
+          className="rounded-full border border-slate-700 px-3 py-1 text-sm text-slate-200 hover:border-sky-400"
+        >
+          Check Call Timing
+        </button>
       </div>
     </div>
   );
@@ -259,7 +278,13 @@ function CoinTable({
   );
 }
 
-function TraderPanel({ result }: { result: LookupResult }) {
+function TraderPanel({
+  result,
+  onCheckTiming,
+}: {
+  result: LookupResult;
+  onCheckTiming: (query: string, mint: string, call?: string) => void;
+}) {
   const graph = graphCoins(result.coins, result.graphMints);
   const [selected, setSelected] = useState(graph[0]?.mint ?? result.coins[0]?.mint ?? null);
   const [filter, setFilter] = useState<"all" | CoinStatus>("all");
@@ -414,7 +439,13 @@ function TraderPanel({ result }: { result: LookupResult }) {
         ) : (
           <p className="text-sm text-slate-400">No coins were available to graph.</p>
         )}
-        {selectedCoin ? <CoinInspector coin={selectedCoin} /> : null}
+        {selectedCoin ? (
+          <CoinInspector
+            coin={selectedCoin}
+            traderQuery={result.profile.username ?? result.profile.wallet}
+            onCheckTiming={onCheckTiming}
+          />
+        ) : null}
         <ul className="list-disc space-y-1 pl-5 text-xs text-slate-500">
           {STATUS_RULES.map((rule) => (
             <li key={rule}>{rule}</li>
@@ -453,7 +484,18 @@ function TraderPanel({ result }: { result: LookupResult }) {
                       </a>
                     </td>
                     <td className="px-3 py-2">{receipt.coin}</td>
-                    <td className="px-3 py-2 text-slate-300">{receipt.text}</td>
+                    <td className="px-3 py-2 text-slate-300">
+                      {receipt.text}{" "}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onCheckTiming(result.profile.username ?? result.profile.wallet, receipt.mint, receipt.href)
+                        }
+                        className="text-sky-300 hover:underline"
+                      >
+                        Check Call Timing
+                      </button>
+                    </td>
                     <td className="px-3 py-2">{receipt.mcAtSnapshot ?? "–"}</td>
                   </tr>
                 ))}
@@ -530,16 +572,23 @@ export function TrackerApp() {
   const searchParams = useSearchParams();
   const view = parseShareSearchParams(searchParams);
   const [query, setQuery] = useState("");
-  const [searchMode, setSearchMode] = useState<SearchMode>("auto");
+  const [searchMode, setSearchMode] = useState<SearchMode>(() =>
+    searchParams.get("timing") !== null ? "timing" : "auto",
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [compare, setCompare] = useState<CompareResult | null>(null);
   const [live, setLive] = useState<LookupResult | null>(null);
   const [token, setToken] = useState<CaLookupResult | null>(null);
+  const [timing, setTiming] = useState<TimingLookupResult | null>(null);
+  const [timingQuery, setTimingQuery] = useState(() => searchParams.get("timing") ?? searchParams.get("wallet") ?? "");
+  const [timingMint, setTimingMint] = useState(() => searchParams.get("mint") ?? "");
+  const [timingCall, setTimingCall] = useState(() => searchParams.get("call") ?? "");
 
   function goHome() {
     setError(null);
     setQuery("");
+    setSearchMode("auto");
     router.push("/");
   }
 
@@ -553,6 +602,30 @@ export function TrackerApp() {
     setError(null);
     setQuery(mint);
     router.push(caSharePath(mint));
+  }
+
+  function openTiming(nextQuery = "", nextMint = "", nextCall = "") {
+    setError(null);
+    setSearchMode("timing");
+    setTimingQuery(nextQuery);
+    setTimingMint(nextMint);
+    setTimingCall(nextCall);
+    if (nextQuery && nextMint && nextCall) {
+      router.push(timingSharePath(nextQuery, nextMint, nextCall));
+      return;
+    }
+    router.push(timingFormPath(nextQuery, nextMint, nextCall));
+  }
+
+  function submitTiming() {
+    const nextQuery = timingQuery.trim().replace(/^@/, "");
+    const nextMint = timingMint.trim();
+    const nextCall = timingCall.trim();
+    if (!nextQuery || !nextMint || !nextCall) {
+      setError("Enter a KOL handle or wallet, a token contract address, and an X post URL or UTC call time.");
+      return;
+    }
+    openTiming(nextQuery, nextMint, nextCall);
   }
 
   function submitSearch(raw: string) {
@@ -598,22 +671,28 @@ export function TrackerApp() {
     router.push(comparePickPath(handle));
   }
 
+  const formMode: SearchMode =
+    view.kind === "timing" || view.kind === "timing-form" ? "timing" : searchMode;
   const traderQuery = view.kind === "trader" ? view.query : "";
   const caMint = view.kind === "ca" ? view.mint : "";
   const detectQuery = view.kind === "detect" ? view.query : "";
   const compareLeft = view.kind === "compare" ? view.left : "";
   const compareRight = view.kind === "compare" ? view.right : "";
+  const timingLookupQuery = view.kind === "timing" ? view.query : "";
+  const timingLookupMint = view.kind === "timing" ? view.mint : "";
+  const timingLookupCall = view.kind === "timing" ? view.call : "";
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
-      if (!traderQuery && !compareLeft && !caMint && !detectQuery) {
+      if (!traderQuery && !compareLeft && !caMint && !detectQuery && !timingLookupQuery) {
         setLoading(false);
         setError(null);
         setLive(null);
         setCompare(null);
         setToken(null);
+        setTiming(null);
         return;
       }
 
@@ -622,6 +701,7 @@ export function TrackerApp() {
       setLive(null);
       setCompare(null);
       setToken(null);
+      setTiming(null);
       try {
         if (detectQuery) {
           const detectResponse = await fetch(
@@ -654,6 +734,14 @@ export function TrackerApp() {
           const data = (await response.json()) as CaLookupResult & { error?: string };
           if (!response.ok) throw new Error(data.error ?? "Contract lookup failed.");
           if (!cancelled) setToken(data);
+        } else if (timingLookupQuery) {
+          const response = await fetch(
+            `/api/timing?q=${encodeURIComponent(timingLookupQuery)}&mint=${encodeURIComponent(timingLookupMint)}&call=${encodeURIComponent(timingLookupCall)}`,
+            { cache: "no-store" },
+          );
+          const data = (await response.json()) as TimingLookupResult & { error?: string };
+          if (!response.ok) throw new Error(data.error ?? "Call timing lookup failed.");
+          if (!cancelled) setTiming(data);
         } else if (traderQuery) {
           const response = await fetch(`/api/lookup?q=${encodeURIComponent(traderQuery)}`, { cache: "no-store" });
           const data = (await response.json()) as LookupResult & { error?: string };
@@ -679,7 +767,7 @@ export function TrackerApp() {
     return () => {
       cancelled = true;
     };
-  }, [traderQuery, compareLeft, compareRight, caMint, detectQuery, router]);
+  }, [traderQuery, compareLeft, compareRight, caMint, detectQuery, timingLookupQuery, timingLookupMint, timingLookupCall, router]);
 
   const activeTrader = view.kind === "trader" || view.kind === "detect" ? live : null;
   const activeToken = view.kind === "ca" || view.kind === "detect" ? token : null;
@@ -693,7 +781,9 @@ export function TrackerApp() {
           ? absoluteShareUrl(token ? caSharePath(view.query) : traderSharePath(view.query), currentOrigin())
           : view.kind === "compare"
             ? absoluteShareUrl(compareSharePath(view.left, view.right), currentOrigin())
-            : absoluteShareUrl("/", currentOrigin());
+            : view.kind === "timing"
+              ? absoluteShareUrl(timingSharePath(view.query, view.mint, view.call), currentOrigin())
+              : absoluteShareUrl("/", currentOrigin());
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 md:px-8">
@@ -703,8 +793,9 @@ export function TrackerApp() {
         <p className="max-w-3xl text-base text-slate-400">
           Paste a pump.fun username, Solana wallet, or token contract address. Handle lookups pull a live profile, token
           outcomes, and an interactive coin graph. Contract lookups show live token figures and which tracked KOLs
-          currently hold the mint or have it in tracked history. Featured traders are listed below so a first visit does
-          not require a handle. Figures come from public sources and are not buy or sell advice.
+          currently hold the mint or have it in tracked history. Call Timing checks whether a resolved wallet bought a
+          mint before a public call and sold after it. Featured traders are listed below so a first visit does not
+          require a handle. Figures come from public sources and are not buy or sell advice.
         </p>
       </header>
 
@@ -715,52 +806,95 @@ export function TrackerApp() {
               ["auto", "Auto"],
               ["kol", "KOL / wallet"],
               ["ca", "Token CA"],
+              ["timing", "Call Timing"],
             ] as const
           ).map(([mode, label]) => (
             <button
               key={mode}
               type="button"
-              onClick={() => setSearchMode(mode)}
+              onClick={() => {
+                setSearchMode(mode);
+                if (mode === "timing" && view.kind !== "timing" && view.kind !== "timing-form") {
+                  router.push(timingFormPath());
+                }
+              }}
               className={`rounded-full border px-3 py-1 text-xs ${
-                searchMode === mode ? "border-sky-400 bg-sky-400/10 text-sky-200" : "border-slate-700 text-slate-300"
+                formMode === mode ? "border-sky-400 bg-sky-400/10 text-sky-200" : "border-slate-700 text-slate-300"
               }`}
             >
               {label}
             </button>
           ))}
         </div>
-        <form
-          className="flex flex-col gap-3 md:flex-row"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submitSearch(query);
-          }}
-        >
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={
-              searchMode === "ca"
-                ? "Solana token contract address"
-                : searchMode === "kol"
-                  ? "pump.fun username or Solana wallet"
-                  : "KOL handle, Solana wallet, or token CA"
-            }
-            className="w-full rounded-xl border border-slate-700 bg-[#07090d] px-4 py-3 text-slate-100 outline-none ring-sky-400 focus:ring-2"
-          />
-          <button
-            type="submit"
-            className="shrink-0 whitespace-nowrap rounded-xl bg-sky-400 px-5 py-3 font-semibold text-slate-950 hover:bg-sky-300"
+        {formMode === "timing" ? (
+          <form
+            className="grid gap-3 md:grid-cols-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitTiming();
+            }}
           >
-            Look up
-          </button>
-        </form>
+            <input
+              value={timingQuery}
+              onChange={(event) => setTimingQuery(event.target.value)}
+              placeholder="KOL handle or Solana wallet"
+              className="w-full rounded-xl border border-slate-700 bg-[#07090d] px-4 py-3 text-slate-100 outline-none ring-sky-400 focus:ring-2"
+            />
+            <input
+              value={timingMint}
+              onChange={(event) => setTimingMint(event.target.value)}
+              placeholder="Solana token contract address"
+              className="w-full rounded-xl border border-slate-700 bg-[#07090d] px-4 py-3 text-slate-100 outline-none ring-sky-400 focus:ring-2"
+            />
+            <input
+              value={timingCall}
+              onChange={(event) => setTimingCall(event.target.value)}
+              placeholder="X post URL, status ID, or UTC time (YYYY-MM-DD HH:MM)"
+              className="w-full rounded-xl border border-slate-700 bg-[#07090d] px-4 py-3 text-slate-100 outline-none ring-sky-400 focus:ring-2 md:col-span-2"
+            />
+            <button
+              type="submit"
+              className="rounded-xl bg-sky-400 px-5 py-3 font-semibold text-slate-950 hover:bg-sky-300 md:col-span-2"
+            >
+              Check call timing
+            </button>
+          </form>
+        ) : (
+          <form
+            className="flex flex-col gap-3 md:flex-row"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitSearch(query);
+            }}
+          >
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={
+                searchMode === "ca"
+                  ? "Solana token contract address"
+                  : searchMode === "kol"
+                    ? "pump.fun username or Solana wallet"
+                    : "KOL handle, Solana wallet, or token CA"
+              }
+              className="w-full rounded-xl border border-slate-700 bg-[#07090d] px-4 py-3 text-slate-100 outline-none ring-sky-400 focus:ring-2"
+            />
+            <button
+              type="submit"
+              className="shrink-0 whitespace-nowrap rounded-xl bg-sky-400 px-5 py-3 font-semibold text-slate-950 hover:bg-sky-300"
+            >
+              Look up
+            </button>
+          </form>
+        )}
         <p className="mt-3 text-xs text-slate-500">
-          {searchMode === "ca"
-            ? "Paste a 32–44 character Solana token contract address."
-            : searchMode === "kol"
-              ? "Search a pump.fun username or Solana wallet."
-              : "Auto detects a 32–44 character Solana address. Token mints open the contract lookup. Wallets stay on the KOL receipt. Use the tabs to force either search."}
+          {formMode === "timing"
+            ? "Paste an X post URL to decode the UTC call time from the status ID, or enter a UTC timestamp. The check reads public Solana history for the resolved wallet and mint."
+            : formMode === "ca"
+              ? "Paste a 32–44 character Solana token contract address."
+              : formMode === "kol"
+                ? "Search a pump.fun username or Solana wallet."
+                : "Auto detects a 32–44 character Solana address. Token mints open the contract lookup. Wallets stay on the KOL receipt. Use the tabs to force either search."}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <button
@@ -816,11 +950,27 @@ export function TrackerApp() {
               Compare: {view.left} vs {view.right}
             </span>
           ) : null}
+          {view.kind === "timing" ? (
+            <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-4 py-1.5 text-sm text-emerald-200">
+              Call timing: {view.query}
+            </span>
+          ) : null}
         </div>
         <div className="mt-4">
           <StatusLegend />
         </div>
       </section>
+
+      {error ? (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-amber-100" role="alert">
+          <p>{error}</p>
+        </div>
+      ) : null}
+      {loading ? (
+        <div className="rounded-2xl border border-slate-800 bg-[#0d121b] p-8 text-slate-300">
+          Fetching live public data…
+        </div>
+      ) : null}
 
       {view.kind === "home" || view.kind === "compare-pick" ? (
         <FeaturedBoard
@@ -828,17 +978,6 @@ export function TrackerApp() {
           onInspect={inspect}
           onCompare={startCompare}
         />
-      ) : null}
-
-      {loading ? (
-        <div className="rounded-2xl border border-slate-800 bg-[#0d121b] p-8 text-slate-300">
-          Fetching live public data…
-        </div>
-      ) : null}
-      {error ? (
-        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-amber-100">
-          <p>{error}</p>
-        </div>
       ) : null}
 
       {!loading && view.kind === "compare" && compareReady ? (
@@ -889,6 +1028,7 @@ export function TrackerApp() {
           <TraderPanel
             key={`${activeTrader.profile.wallet}-${activeTrader.fetchedAt}`}
             result={activeTrader}
+            onCheckTiming={openTiming}
           />
         </div>
       ) : null}
@@ -896,7 +1036,14 @@ export function TrackerApp() {
       {!loading && (view.kind === "ca" || view.kind === "detect") && activeToken ? (
         <div className="space-y-6">
           <ShareActions mode="token" result={activeToken} shareUrl={shareUrl} />
-          <TokenLookupPanel result={activeToken} onOpenTrader={inspect} />
+          <TokenLookupPanel result={activeToken} onOpenTrader={inspect} onCheckTiming={openTiming} />
+        </div>
+      ) : null}
+
+      {!loading && view.kind === "timing" && timing ? (
+        <div className="space-y-6">
+          <ShareActions mode="timing" result={timing} shareUrl={shareUrl} />
+          <CallTimingPanel result={timing} />
         </div>
       ) : null}
 

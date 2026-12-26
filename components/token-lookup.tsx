@@ -35,9 +35,11 @@ function priceLabel(value: number | null): string {
 export function TokenLookupPanel({
   result,
   onOpenTrader,
+  onCheckTiming,
 }: {
   result: CaLookupResult;
   onOpenTrader: (handle: string) => void;
+  onCheckTiming: (query: string, mint: string, call?: string) => void;
 }) {
   const token = result.token;
   const holdingMatches = result.matches.filter((row) => row.currentlyHolding);
@@ -117,6 +119,13 @@ export function TokenLookupPanel({
           <a href={token.solscanUrl} target="_blank" rel="noreferrer">
             Solscan
           </a>
+          <button
+            type="button"
+            onClick={() => onCheckTiming("", result.mint)}
+            className="rounded-full border border-slate-700 px-3 py-1 text-sm text-slate-200 hover:border-sky-400"
+          >
+            Check Call Timing
+          </button>
         </div>
       </section>
 
@@ -164,13 +173,22 @@ export function TokenLookupPanel({
                     <li key={reason}>{reason}</li>
                   ))}
                 </ul>
-                <button
-                  type="button"
-                  onClick={() => onOpenTrader(match.username)}
-                  className="mt-4 rounded-full bg-sky-400 px-3 py-1.5 text-sm font-semibold text-slate-950 hover:bg-sky-300"
-                >
-                  Open KOL receipt
-                </button>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenTrader(match.username)}
+                    className="rounded-full bg-sky-400 px-3 py-1.5 text-sm font-semibold text-slate-950 hover:bg-sky-300"
+                  >
+                    Open KOL receipt
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onCheckTiming(match.username, result.mint)}
+                    className="rounded-full border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:border-sky-400"
+                  >
+                    Check Call Timing
+                  </button>
+                </div>
               </article>
             ))}
           </div>
