@@ -34,6 +34,22 @@ export async function generateMetadata({ searchParams }: HomeProps): Promise<Met
       twitter: { card: "summary_large_image", title, description },
     };
   }
+  if (view.kind === "timing" || view.kind === "timing-form") {
+    const label = view.query || "Call timing";
+    const title = `${label} call timing · KOL Accountability Tracker`;
+    const description = `Check whether ${label} bought a Solana token before a public call and sold after it, using on-chain wallet history.`;
+    const path =
+      view.kind === "timing"
+        ? `/?timing=${encodeURIComponent(view.query)}&mint=${encodeURIComponent(view.mint)}&call=${encodeURIComponent(view.call)}`
+        : `/?timing=${encodeURIComponent(view.query)}`;
+    return {
+      title,
+      description,
+      alternates: { canonical: path },
+      openGraph: { title, description, url: path },
+      twitter: { card: "summary_large_image", title, description },
+    };
+  }
   if (view.kind === "compare" || view.kind === "compare-pick") {
     const pair = view.kind === "compare" ? `${view.left} vs ${view.right}` : view.left;
     const title = `${pair} · KOL Accountability Tracker`;

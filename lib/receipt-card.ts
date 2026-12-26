@@ -1,6 +1,7 @@
 import { pct, usd } from "./format";
 import { STATUS_LABEL } from "./status";
 import { computeTrackRecord } from "./track-record";
+import type { TimingLookupResult } from "./timing";
 import type { CaLookupResult, LookupResult } from "./types";
 
 export const RECEIPT_WIDTH = 1200;
@@ -326,6 +327,66 @@ export function drawTokenReceipt(canvas: HTMLCanvasElement, result: CaLookupResu
   ctx.fillRect(70, 600, 18, 8);
   ctx.fillStyle = RED;
   ctx.fillRect(92, 600, 18, 8);
+
+  drawFooter(ctx);
+}
+
+export function drawTimingReceipt(canvas: HTMLCanvasElement, result: TimingLookupResult, now = new Date()) {
+  canvas.width = RECEIPT_WIDTH;
+  canvas.height = RECEIPT_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas is not available.");
+
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, RECEIPT_WIDTH, RECEIPT_HEIGHT);
+  drawHeader(ctx, now.toISOString().replace("T", " ").slice(0, 16) + " UTC");
+
+  const handle = result.username ?? result.wallet;
+  ctx.fillStyle = TEXT;
+  ctx.font = "700 36px ui-sans-serif, system-ui, sans-serif";
+  ctx.fillText(`${handle} · ${result.tokenSymbol ? `$${result.tokenSymbol}` : "Token"}`, 48, 108);
+  ctx.fillStyle = MUTED;
+  ctx.font = "500 16px ui-sans-serif, system-ui, sans-serif";
+  ctx.fillText(`Call ${result.call.iso.replace("T", " ").slice(0, 19)} UTC`, 48, 138);
+
+  ctx.fillStyle = SKY;
+  ctx.font = "700 20px ui-sans-serif, system-ui, sans-serif";
+  ctx.fillText(result.metrics.verdict, 48, 172);
+
+  const boxes = [
+    ["Pre-call lead", result.metrics.preCallLeadLabel ?? "–"],
+    ["Sell after call", result.metrics.postCallSellDelayLabel ?? "–"],
+    ["Sold within 1h", result.metrics.soldWithin1hPct === null ? "–" : `${result.metrics.soldWithin1hPct.toFixed(1)}%`],
+    ["Remaining", result.metrics.remainingBalanceText ?? "–"],
+  ] as const;
+
+  boxes.forEach(([label, value], index) => {
+    metricBox(ctx, 48 + index * 276, 196, 260, 80, label, value);
+  });
+
+  ctx.fillStyle = SKY;
+  ctx.font = "700 16px ui-sans-serif, system-ui, sans-serif";
+  ctx.fillText("TIMELINE", 48, 312);
+  ctx.fillStyle = TEXT;
+  ctx.font = "500 16px ui-sans-serif, system-ui, sans-serif";
+  const lines =
+    result.trades.length === 0
+      ? [
+          `No matching trades found. Scanned ${result.scan.signaturesFound} signatures and parsed ${result.scan.transactionsParsed} transactions.`,
+        ]
+      : result.trades.slice(0, 6).map((trade) => {
+          const side = trade.side === "buy" ? "Buy" : "Sell";
+          return `${trade.relativeLabel}  ${side}  ${trade.tokenAmount.toLocaleString("en-US", { maximumFractionDigits: 4 })} tokens`;
+        });
+  lines.forEach((line, index) => {
+    ctx.fillText(line, 48, 344 + index * 26);
+  });
+
+  ctx.fillStyle = MUTED;
+  ctx.font = "500 14px ui-sans-serif, system-ui, sans-serif";
+  wrapText(ctx, result.disclaimer, 1100, 2).forEach((line, index) => {
+    ctx.fillText(line, 48, 530 + index * 20);
+  });
 
   drawFooter(ctx);
 }
