@@ -66,6 +66,12 @@ export function ipFingerprint(ip: string): string | null {
   return hmacHex(secret, `ip|${ip}`);
 }
 
+export function signerFingerprint(signer: string): string | null {
+  const secret = fingerprintSecret();
+  if (!secret) return null;
+  return hmacHex(secret, `signer|${signer}`);
+}
+
 async function recentCount(store: ReportStore, prefix: string, since: number): Promise<number> {
   const keys = await store.list(prefix);
   let count = 0;

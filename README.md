@@ -74,13 +74,13 @@ Each accepted report must include:
 
 - a Solana wallet address
 - a coin contract address
-- one or more real Solana transactions that succeeded and involve both the wallet and the coin
+- one or more real Solana transactions that succeeded and involve the coin. A victim purchase through pump.fun or a DEX is accepted even when the reported wallet is not in that transaction. The private review shows whether the reported wallet was directly involved.
 - a description of what the person was promised
 - a checkbox agreeing the report may be shared with authorities
 
 The form warns people not to submit private keys or seed phrases, and the server rejects text that looks like wallet secrets. Screenshots are optional JPEG, PNG, or WebP files.
 
-Reports are grouped by wallet. A wallet is flagged for owner review when **five distinct reporters** have submitted verified complaints. The owner can still open and export a wallet before that threshold.
+Reports are grouped by wallet. A wallet is flagged for owner review when **five distinct reporter groups** have submitted verified complaints. A group is not proof of five different people: reports are counted together when they share a hashed network connection or a hashed transaction signer. Repeat reports are kept for the owner to review. Raw IP addresses are not stored. The owner can still open and export a wallet before that threshold.
 
 `/admin` is the private review area. It fails closed: if `REPORT_ADMIN_PASSWORD` or `REPORT_ADMIN_SESSION_SECRET` is missing or too short, sign-in and every admin API return an error. There is no default password. From review, the owner can download a ZIP of evidence for **manual** submission at [https://www.ic3.gov/](https://www.ic3.gov/).
 
@@ -92,7 +92,7 @@ Set these environment variables in the Netlify UI (**not** in `netlify.toml`). S
 
 | Variable | Purpose |
 | --- | --- |
-| `REPORT_FINGERPRINT_SECRET` | At least 32 characters. Used to count distinct reporters without storing raw IP addresses. Required before the public form will accept reports. |
+| `REPORT_FINGERPRINT_SECRET` | At least 32 characters. Used to hash network connections and transaction signers for the review count, without storing raw IP addresses. Required before the public form will accept reports. |
 | `REPORT_ADMIN_PASSWORD` | At least 12 characters. Owner review password. No default. |
 | `REPORT_ADMIN_SESSION_SECRET` | At least 32 characters. Signs the admin session cookie. |
 

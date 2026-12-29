@@ -17,6 +17,8 @@ export type StoredReport = {
   transactions: VerifiedTransaction[];
   attachments: StoredAttachment[];
   reporterFingerprint: string;
+  connectionFingerprint: string;
+  signerFingerprints: string[];
   shareWithAuthorities: true;
 };
 
@@ -27,4 +29,5 @@ export type WalletSummary = {
   flaggedForReview: boolean;
   latestAt: string;
   mints: string[];
+  walletDirectlyInvolvedCount: number;
 };

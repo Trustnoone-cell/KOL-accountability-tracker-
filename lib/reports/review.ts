@@ -3,6 +3,45 @@ import { listReports, type ReportStore } from "./store.ts";
 import type { StoredReport, WalletSummary } from "./types.ts";
 import { buildZip, type ZipEntry } from "./zip.ts";
 
+function reportLinks(report: StoredReport): string[] {
+  const links = [
+    report.connectionFingerprint || report.reporterFingerprint,
+    ...(report.signerFingerprints ?? []),
+  ].filter(Boolean);
+  return [...new Set(links)];
+}
+
+export function countReporterGroups(reports: StoredReport[]): number {
+  const parent = new Map<string, string>();
+  const find = (key: string): string => {
+    const current = parent.get(key) ?? key;
+    if (current !== key) {
+      const root = find(current);
+      parent.set(key, root);
+      return root;
+    }
+    parent.set(key, key);
+    return key;
+  };
+  const union = (left: string, right: string) => {
+    const a = find(left);
+    const b = find(right);
+    if (a !== b) parent.set(b, a);
+  };
+
+  for (const report of reports) {
+    const links = reportLinks(report);
+    if (links.length === 0) {
+      find(`report:${report.id}`);
+      continue;
+    }
+    for (const link of links) find(link);
+    for (let i = 1; i < links.length; i += 1) union(links[0], links[i]);
+  }
+
+  return new Set([...parent.keys()].map((key) => find(key))).size;
+}
+
 export function summarizeWallets(reports: StoredReport[]): WalletSummary[] {
   const byWallet = new Map<string, StoredReport[]>();
   for (const report of reports) {
@@ -12,7 +51,7 @@ export function summarizeWallets(reports: StoredReport[]): WalletSummary[] {
   }
   const summaries: WalletSummary[] = [];
   for (const [wallet, walletReports] of byWallet) {
-    const uniqueReporters = new Set(walletReports.map((report) => report.reporterFingerprint)).size;
+    const uniqueReporters = countReporterGroups(walletReports);
     const latestAt = walletReports.reduce(
       (latest, report) => (report.createdAt > latest ? report.createdAt : latest),
       walletReports[0]?.createdAt ?? "",
@@ -24,6 +63,9 @@ export function summarizeWallets(reports: StoredReport[]): WalletSummary[] {
       flaggedForReview: uniqueReporters >= REVIEW_THRESHOLD,
       latestAt,
       mints: [...new Set(walletReports.map((report) => report.mint))],
+      walletDirectlyInvolvedCount: walletReports.filter((report) =>
+        report.transactions.some((tx) => tx.walletInvolved),
+      ).length,
     });
   }
   summaries.sort((a, b) => {
@@ -45,17 +87,18 @@ function textBytes(value: string): Uint8Array {
 export async function buildWalletExport(store: ReportStore, wallet: string): Promise<Uint8Array | null> {
   const reports = await loadWalletReports(store, wallet);
   if (reports.length === 0) return null;
-  const uniqueReporters = new Set(reports.map((report) => report.reporterFingerprint)).size;
+  const uniqueReporters = countReporterGroups(reports);
   const summary = [
     "KOL Accountability Tracker — private wallet evidence export",
     "This file is for manual review and, if the owner chooses, manual submission through the FBI Internet Crime Complaint Center (https://www.ic3.gov/).",
     "Nothing in this export has been sent to authorities or anyone else.",
     "These are unverified public complaints. They are not a legal finding.",
+    "The reporter-group count is not proof of distinct people. Reports are grouped when they share a hashed network connection or a hashed transaction signer.",
     "",
     `Wallet: ${wallet}`,
     `Reports: ${reports.length}`,
-    `Distinct reporters: ${uniqueReporters}`,
-    `Review threshold: ${REVIEW_THRESHOLD} distinct reporters`,
+    `Distinct reporter groups: ${uniqueReporters}`,
+    `Review threshold: ${REVIEW_THRESHOLD} distinct reporter groups`,
     `Flagged for review: ${uniqueReporters >= REVIEW_THRESHOLD ? "yes" : "no"}`,
     "",
     "Suggested IC3 fields to copy by hand:",

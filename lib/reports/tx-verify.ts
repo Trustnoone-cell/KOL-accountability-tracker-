@@ -9,6 +9,8 @@ type TokenBalance = {
   owner?: string;
 };
 
+type AccountKey = string | { pubkey?: string; signer?: boolean };
+
 type ParsedTx = {
   blockTime?: number | null;
   meta?: {
@@ -18,7 +20,7 @@ type ParsedTx = {
   } | null;
   transaction?: {
     message?: {
-      accountKeys?: Array<string | { pubkey?: string }>;
+      accountKeys?: AccountKey[];
     };
   };
 };
@@ -28,6 +30,7 @@ export type VerifiedTransaction = {
   blockTime: number | null;
   walletInvolved: boolean;
   mintInvolved: boolean;
+  signers: string[];
 };
 
 async function rpcCall<T>(method: string, params: unknown[], timeoutMs: number): Promise<T> {
@@ -58,6 +61,17 @@ function accountKeys(tx: ParsedTx): string[] {
     .filter((key): key is string => Boolean(key));
 }
 
+function transactionSigners(tx: ParsedTx): string[] {
+  const keys = tx.transaction?.message?.accountKeys ?? [];
+  const flagged = keys
+    .filter((key): key is { pubkey?: string; signer?: boolean } => typeof key !== "string")
+    .filter((key) => key.signer && key.pubkey)
+    .map((key) => key.pubkey as string);
+  if (flagged.length) return [...new Set(flagged)];
+  const first = accountKeys(tx)[0];
+  return first ? [first] : [];
+}
+
 function tokenRows(tx: ParsedTx): TokenBalance[] {
   return [...(tx.meta?.preTokenBalances ?? []), ...(tx.meta?.postTokenBalances ?? [])];
 }
@@ -78,9 +92,6 @@ export function inspectTransaction(
   const tokens = tokenRows(tx);
   const walletInvolved = keys.includes(wallet) || tokens.some((row) => row.owner === wallet);
   const mintInvolved = keys.includes(mint) || tokens.some((row) => row.mint === mint);
-  if (!walletInvolved) {
-    throw new Error(`Transaction ${signature} does not involve the reported wallet.`);
-  }
   if (!mintInvolved) {
     throw new Error(`Transaction ${signature} does not involve the reported coin contract.`);
   }
@@ -89,6 +100,7 @@ export function inspectTransaction(
     blockTime: tx.blockTime ?? null,
     walletInvolved,
     mintInvolved,
+    signers: transactionSigners(tx),
   };
 }
 

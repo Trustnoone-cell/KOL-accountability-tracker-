@@ -102,7 +102,9 @@ export function ReportForm() {
           placeholder="One Solscan, Solana Explorer, or signature per line"
         />
         <span className="block text-xs text-slate-500">
-          Each transaction is checked on Solana. It must succeed and involve both the wallet and the coin.
+          Paste your own successful transaction for this coin. On pump.fun and most exchanges, a purchase goes through a
+          pool, so the wallet you are reporting often does not appear in that transaction. Missing, failed, or unrelated
+          transactions are rejected. The owner will see whether the reported wallet was directly involved.
         </span>
       </label>
 

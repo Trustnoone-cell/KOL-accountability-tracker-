@@ -9,6 +9,7 @@ type WalletSummary = {
   flaggedForReview: boolean;
   latestAt: string;
   mints: string[];
+  walletDirectlyInvolvedCount: number;
 };
 
 type ReportDetail = {
@@ -16,7 +17,12 @@ type ReportDetail = {
   createdAt: string;
   mint: string;
   promised: string;
-  transactions: Array<{ signature: string; blockTime: number | null }>;
+  transactions: Array<{
+    signature: string;
+    blockTime: number | null;
+    walletInvolved?: boolean;
+    signers?: string[];
+  }>;
   attachments: Array<{ id: string; filename: string; contentType: string }>;
 };
 
@@ -153,8 +159,10 @@ export function AdminReview() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-400">
-          Five distinct reporters flags a wallet for review. You can still open and export a wallet before that
-          threshold. Nothing is sent to IC3 automatically.
+          Five distinct reporter groups flag a wallet for review. A group is not proof of five different people: reports
+          are counted together when they share a hashed network connection or a hashed transaction signer. Repeat reports
+          stay available for review. You can still open and export a wallet before the threshold. Nothing is sent to IC3
+          automatically.
         </p>
         <button
           type="button"
@@ -197,8 +205,9 @@ export function AdminReview() {
               )}
             </div>
             <p className="mt-2 text-sm text-slate-400">
-              {wallet.uniqueReporters} distinct reporter{wallet.uniqueReporters === 1 ? "" : "s"} · {wallet.reportCount}{" "}
-              report{wallet.reportCount === 1 ? "" : "s"}
+              {wallet.uniqueReporters} reporter group{wallet.uniqueReporters === 1 ? "" : "s"} · {wallet.reportCount}{" "}
+              report{wallet.reportCount === 1 ? "" : "s"} · reported wallet directly involved in{" "}
+              {wallet.walletDirectlyInvolvedCount} report{wallet.walletDirectlyInvolvedCount === 1 ? "" : "s"}
             </p>
           </button>
         ))}
@@ -227,12 +236,20 @@ export function AdminReview() {
               <p className="text-xs text-slate-500">{report.createdAt}</p>
               <p className="break-all font-mono text-xs text-slate-400">Mint {report.mint}</p>
               <p className="text-sm text-slate-200">{report.promised}</p>
-              <ul className="space-y-1 text-xs">
+              <ul className="space-y-2 text-xs">
                 {report.transactions.map((tx) => (
                   <li key={tx.signature} className="break-all">
                     <a href={`https://solscan.io/tx/${tx.signature}`} target="_blank" rel="noreferrer">
                       {tx.signature}
                     </a>
+                    <p className="mt-1 text-slate-500">
+                      {tx.walletInvolved
+                        ? "Reported wallet was directly involved in this transaction."
+                        : "Reported wallet was not directly involved. This can still be a valid coin purchase through a pool."}
+                    </p>
+                    {tx.signers?.length ? (
+                      <p className="mt-1 break-all text-slate-500">Signer{tx.signers.length === 1 ? "" : "s"}: {tx.signers.join(", ")}</p>
+                    ) : null}
                   </li>
                 ))}
               </ul>

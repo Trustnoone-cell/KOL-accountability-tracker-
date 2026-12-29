@@ -8,6 +8,7 @@ import {
   recordSubmitRateLimit,
   reporterCookieHeader,
   reporterFingerprint,
+  signerFingerprint,
   verifyChallenge,
 } from "./spam.ts";
 import { getReportStore, type ReportStore } from "./store.ts";
@@ -159,6 +160,15 @@ export async function submitWalletReport(request: Request, store: ReportStore = 
     });
   }
 
+  const signerFingerprints = [
+    ...new Set(
+      verified
+        .flatMap((tx) => tx.signers)
+        .map((signer) => signerFingerprint(signer))
+        .filter((value): value is string => Boolean(value)),
+    ),
+  ];
+
   const report: StoredReport = {
     id: randomId(16),
     createdAt: new Date().toISOString(),
@@ -168,6 +178,8 @@ export async function submitWalletReport(request: Request, store: ReportStore = 
     transactions: verified,
     attachments,
     reporterFingerprint: fingerprint,
+    connectionFingerprint: ipHash,
+    signerFingerprints,
     shareWithAuthorities: true,
   };
 

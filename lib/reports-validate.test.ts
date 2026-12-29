@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { adminConfigured, reportingConfigured } from "./reports/env.ts";
 import { requireAdmin, verifyAdminPassword } from "./reports/auth.ts";
-import { summarizeWallets } from "./reports/review.ts";
+import { countReporterGroups, summarizeWallets } from "./reports/review.ts";
 import { inspectTransaction } from "./reports/tx-verify.ts";
 import {
   detectImageKind,
@@ -60,13 +60,36 @@ describe("transaction inspection", () => {
           err: null,
           postTokenBalances: [{ owner: wallet, mint }],
         },
-        transaction: { message: { accountKeys: [{ pubkey: wallet }, { pubkey: mint }] } },
+        transaction: { message: { accountKeys: [{ pubkey: wallet, signer: true }, { pubkey: mint }] } },
       },
       wallet,
       mint,
     );
     assert.equal(verified.walletInvolved, true);
     assert.equal(verified.mintInvolved, true);
+    assert.deepEqual(verified.signers, [wallet]);
+  });
+
+  it("accepts a victim purchase that involves the coin even when the reported wallet is absent", () => {
+    const buyer = "HdfP3wXLqX38DAWYQ8wnobxS67vjDG1bKZn5AgUCf5c1";
+    const verified = inspectTransaction(
+      signature,
+      {
+        blockTime: 1798410829,
+        meta: {
+          err: null,
+          postTokenBalances: [{ owner: buyer, mint }],
+        },
+        transaction: {
+          message: { accountKeys: [{ pubkey: buyer, signer: true }, { pubkey: mint }] },
+        },
+      },
+      wallet,
+      mint,
+    );
+    assert.equal(verified.walletInvolved, false);
+    assert.equal(verified.mintInvolved, true);
+    assert.deepEqual(verified.signers, [buyer]);
   });
 
   it("rejects missing, failed, or unrelated transactions", () => {
@@ -85,32 +108,43 @@ describe("transaction inspection", () => {
       () =>
         inspectTransaction(
           signature,
-          { meta: { err: null }, transaction: { message: { accountKeys: [mint] } } },
+          { meta: { err: null }, transaction: { message: { accountKeys: [{ pubkey: wallet, signer: true }] } } },
           wallet,
           mint,
         ),
-      /does not involve the reported wallet/,
+      /does not involve the reported coin/,
     );
   });
 });
 
 describe("wallet grouping", () => {
-  function report(partial: Partial<StoredReport> & Pick<StoredReport, "id" | "wallet" | "reporterFingerprint">): StoredReport {
+  function report(
+    partial: Partial<StoredReport> & Pick<StoredReport, "id" | "wallet" | "reporterFingerprint">,
+  ): StoredReport {
     return {
       createdAt: "2026-12-27T00:00:00.000Z",
       mint: "Hu7o93UsaRNPFR6VYwBTZKbthdd9Yw3GgcWwZbCtpump",
       promised: "They promised a guaranteed listing.",
       transactions: [],
       attachments: [],
+      connectionFingerprint: partial.connectionFingerprint ?? partial.reporterFingerprint,
+      signerFingerprints: partial.signerFingerprints ?? [],
       shareWithAuthorities: true,
       ...partial,
     };
   }
 
-  it("flags a wallet only after five distinct reporters", () => {
+  it("flags a wallet only after five distinct reporter groups", () => {
     const wallet = "B6kc6jobReDbvVn8w58J7Vr1biFmDWp6wHvPe2N5fz2Q";
     const four = [1, 2, 3, 4].map((n) =>
-      report({ id: `r${n}`, wallet, reporterFingerprint: `fp${n}`, createdAt: `2026-12-27T00:0${n}:00.000Z` }),
+      report({
+        id: `r${n}`,
+        wallet,
+        reporterFingerprint: `fp${n}`,
+        connectionFingerprint: `conn${n}`,
+        signerFingerprints: [`signer${n}`],
+        createdAt: `2026-12-27T00:0${n}:00.000Z`,
+      }),
     );
     const fourSummary = summarizeWallets(four)[0];
     assert.equal(fourSummary.uniqueReporters, 4);
@@ -118,13 +152,57 @@ describe("wallet grouping", () => {
 
     const five = [
       ...four,
-      report({ id: "r5", wallet, reporterFingerprint: "fp5", createdAt: "2026-12-27T00:05:00.000Z" }),
-      report({ id: "r5b", wallet, reporterFingerprint: "fp5", createdAt: "2026-12-27T00:06:00.000Z" }),
+      report({
+        id: "r5",
+        wallet,
+        reporterFingerprint: "fp5",
+        connectionFingerprint: "conn5",
+        signerFingerprints: ["signer5"],
+        createdAt: "2026-12-27T00:05:00.000Z",
+      }),
+      report({
+        id: "r5b",
+        wallet,
+        reporterFingerprint: "fp5-repeat",
+        connectionFingerprint: "conn5",
+        signerFingerprints: ["signer5b"],
+        createdAt: "2026-12-27T00:06:00.000Z",
+      }),
     ];
     const fiveSummary = summarizeWallets(five)[0];
     assert.equal(fiveSummary.reportCount, 6);
     assert.equal(fiveSummary.uniqueReporters, 5);
     assert.equal(fiveSummary.flaggedForReview, true);
+  });
+
+  it("does not treat cookie resets or copied signers as new reporter groups", () => {
+    const wallet = "B6kc6jobReDbvVn8w58J7Vr1biFmDWp6wHvPe2N5fz2Q";
+    const reports = [
+      report({
+        id: "a",
+        wallet,
+        reporterFingerprint: "cookie-1",
+        connectionFingerprint: "same-connection",
+        signerFingerprints: ["signer-a"],
+      }),
+      report({
+        id: "b",
+        wallet,
+        reporterFingerprint: "cookie-2",
+        connectionFingerprint: "same-connection",
+        signerFingerprints: ["signer-b"],
+      }),
+      report({
+        id: "c",
+        wallet,
+        reporterFingerprint: "cookie-3",
+        connectionFingerprint: "other-connection",
+        signerFingerprints: ["signer-a"],
+      }),
+    ];
+    assert.equal(countReporterGroups(reports), 1);
+    assert.equal(summarizeWallets(reports)[0]?.reportCount, 3);
+    assert.equal(summarizeWallets(reports)[0]?.flaggedForReview, false);
   });
 });
 
