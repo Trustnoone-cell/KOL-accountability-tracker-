@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { CallTimingPanel } from "@/components/call-timing";
 import { CoinGraph } from "@/components/coin-graph";
 import {
@@ -796,6 +797,14 @@ export function TrackerApp() {
           currently hold the mint or have it in tracked history. Call Timing checks whether a resolved wallet bought a
           mint before a public call and sold after it. Featured traders are listed below so a first visit does not
           require a handle. Figures come from public sources and are not buy or sell advice.
+        </p>
+        <p>
+          <Link
+            href="/report"
+            className="inline-flex rounded-full border border-slate-700 px-4 py-1.5 text-sm text-slate-300 hover:border-sky-400 hover:text-sky-200"
+          >
+            Report a wallet
+          </Link>
         </p>
       </header>
 

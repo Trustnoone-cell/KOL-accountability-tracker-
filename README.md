@@ -17,6 +17,7 @@ This is a market-record tool. It reports public figures. It does not invent scor
 - **Downloadable X receipt cards** (1200×675 PNG) generated in the browser, plus Copy Share Link
 - Interactive coin graph, outcome charts, and a filterable coin table
 - Token outcomes in factual status buckets: `Active`, `Down / Low Liq`, `Collapsed`, `Unpriced`
+- **Private wallet reports** at `/report`: visitors can submit a suspected scam wallet, coin contract, verified Solana transactions, optional screenshots, and what they were promised. Reports stay off the public site.
 
 ### Shareable views
 
@@ -26,6 +27,8 @@ This is a market-record tool. It reports public figures. It does not invent scor
 | Single trader | `https://kol-accountability-tracker.netlify.app/?trader=cupsey` |
 | Compare | `https://kol-accountability-tracker.netlify.app/?compare=buddhaaaaa,mickeymantled` |
 | Token CA | `https://kol-accountability-tracker.netlify.app/?ca=5kMez1eEsZ8FVTaukwrn2vyuGLEXGBCpfK5SRkqPpump` |
+| Report a wallet | `https://kol-accountability-tracker.netlify.app/report` |
+| Owner review | `https://kol-accountability-tracker.netlify.app/admin` |
 | Call Timing | `https://kol-accountability-tracker.netlify.app/?timing=buddhaaaaa&mint=3X1Ht7pFwyFnPpZ9eftXrzscnCJ5HcUj63emegkMpump&call=https://x.com/mofo_chad/status/2135770778163712422` |
 
 `?q=` is accepted as an alias for `?trader=`. When `q` is a 32–44 character Solana address, the app detects whether it is a token mint or a wallet.
@@ -63,6 +66,40 @@ X receipts for `buddhaaaaa` and `mickeymantled` are a curated capture from 23 De
 
 These colors describe price and liquidity only.
 
+## Private wallet reports
+
+`/report` collects complaints privately. The public tracker never shows report counts, wallet labels, or screenshots. The site never emails or files anything with the FBI or anyone else.
+
+Each accepted report must include:
+
+- a Solana wallet address
+- a coin contract address
+- one or more real Solana transactions that succeeded and involve the coin. A victim purchase through pump.fun or a DEX is accepted even when the reported wallet is not in that transaction. The private review shows whether the reported wallet was directly involved.
+- a description of what the person was promised
+- a checkbox agreeing the report may be shared with authorities
+
+The form warns people not to submit private keys or seed phrases, and the server rejects text that looks like wallet secrets. Screenshots are optional JPEG, PNG, or WebP files.
+
+Reports are grouped by wallet. A wallet is flagged for owner review when **five distinct reporter groups** have submitted verified complaints. A group is not proof of five different people: reports are counted together when they share a hashed network connection or a hashed transaction signer. Repeat reports are kept for the owner to review. Raw IP addresses are not stored. The owner can still open and export a wallet before that threshold.
+
+`/admin` is the private review area. It fails closed: if `REPORT_ADMIN_PASSWORD` or `REPORT_ADMIN_SESSION_SECRET` is missing or too short, sign-in and every admin API return an error. There is no default password. From review, the owner can download a ZIP of evidence for **manual** submission at [https://www.ic3.gov/](https://www.ic3.gov/).
+
+### Storage and setup
+
+On Netlify, reports and screenshots are stored in Netlify Blobs. That is included with the existing site and does not need a paid database. Local `next dev` writes to `.data/reports`, which is gitignored.
+
+Set these environment variables in the Netlify UI (**not** in `netlify.toml`). Scope them to **Functions** and **Builds**, mark the secrets, then redeploy:
+
+| Variable | Purpose |
+| --- | --- |
+| `REPORT_FINGERPRINT_SECRET` | At least 32 characters. Used to hash network connections and transaction signers for the review count, without storing raw IP addresses. Required before the public form will accept reports. |
+| `REPORT_ADMIN_PASSWORD` | At least 12 characters. Owner review password. No default. |
+| `REPORT_ADMIN_SESSION_SECRET` | At least 32 characters. Signs the admin session cookie. |
+
+Preview deploys use a separate blob store from production, so a Deploy Preview cannot read or overwrite live reports.
+
+Copy [`.env.example`](./.env.example) to `.env.local` for local testing.
+
 ## Local development
 
 ```bash
@@ -94,7 +131,7 @@ curl "http://localhost:3000/api/timing?q=buddhaaaaa&mint=3X1Ht7pFwyFnPpZ9eftXrzs
 
 ## Deploy
 
-No API keys are required.
+The public tracker still needs no API keys. Private wallet reporting needs the three `REPORT_*` environment variables above before it can go live.
 
 ### Netlify
 
